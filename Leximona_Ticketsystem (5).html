@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Leximona IT Solution – Ticketsystem</title>
+<style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Inter','Helvetica Neue',Arial,sans-serif;}@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.85;transform:scale(1.08)}}select,input,textarea,button{font-family:inherit;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+<script type="application/json" id="app-source">
+const C={
+  b900:"#0A1628",b800:"#0F2040",b700:"#163358",b600:"#1E4A7A",
+  b500:"#2563A8",b400:"#4A8FD4",b300:"#8BB8E8",b200:"#C2DAF5",b100:"#E8F3FC",b50:"#F4F9FE",
+  a700:"#0D6E5A",a600:"#0F8A70",a500:"#12A882",a400:"#3DC4A0",a200:"#A8E8D8",a100:"#D4F5EE",a50:"#EDF9F6",
+  n900:"#1A1D23",n800:"#2D3139",n700:"#454A55",n600:"#5E6470",
+  n500:"#878D99",n400:"#A8ADB8",n300:"#D0D4DC",n200:"#E8EBF0",n100:"#F2F4F7",n50:"#F8F9FB",
+  white:"#FFFFFF",bg:"#EBF0F8",
+  red:"#C0392B",redBg:"#FEF2F2",redBd:"#FECACA",redMid:"#EF4444",
+  amber:"#92650A",amberBg:"#FEFCE8",amberBd:"#FDE68A",amberMid:"#F59E0B",
+  emerald:"#166534",emeraldBg:"#F0FDF4",emeraldBd:"#BBF7D0",emeraldMid:"#22C55E",
+  violet:"#5B21B6",violetBg:"#F5F3FF",violetBd:"#DDD6FE",violetMid:"#8B5CF6",
+  border:"#D8E2EE",
+};
+
+const slaMin={"1st":15,"2nd":30,"3rd":60};
+function addHistory(ticket,user,action){
+  return {...ticket,history:[...(ticket.history||[]),{ts:NOW(),user:user.name,action}],updatedAt:NOW()};
+}
+function getSLA(level,slaId){
+  const plan=SLA_PLANS.find(p=>p.id===slaId);
+  const key=(level||"").split(" ")[0];
+  if(!plan) return slaMin[key]||15;
+  if(key==="1st") return plan.r1;
+  if(key==="2nd") return plan.r2;
+  if(key==="3rd") return plan.r3;
+  return slaMin[key]||15;
+}
+const NOW=()=>new Date().toISOString();
+const FMT=iso=>{if(!iso)return"-";const d=new Date(iso);return d.toLocaleString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});};
+const ELAPSED=iso=>Math.floor((Date.now()-new Date(iso).getTime())/60000);
+const INITIALS=name=>name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();
+
+const SLA_PLANS=[
+  {id:"core",       name:"Core Support",         price:"890",  col:C.b600,  r1:15,r2:30,r3:60,hours:"Mo-Fr 08:00-17:00",onsite:false,report:false,pikett:false,icon:"shield"},
+  {id:"professional",name:"Professional Support", price:"1790", col:C.a600,  r1:15,r2:20,r3:60,hours:"Mo-Fr 07:00-20:00",onsite:true, report:true, pikett:false,icon:"shield-star"},
+  {id:"enterprise", name:"Enterprise Support",    price:"2990", col:"#1E3A5F",r1:15,r2:30,r3:60,hours:"24/7 (365 Tage)", onsite:true, report:true, pikett:true, icon:"shield-check"},
+];
+
+const USERS_SEED=[
+  // ── Admins (bleiben) ──
+  {id:1,  name:"Admin",              email:"admin@leximona.ch",         pw:"admin123",  role:"Admin",  level:"Management", dept:"Administration",           active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false},
+  {id:2,  name:"Nadine El Meftahy",  email:"n.elmeftahy@leximona.ch",   pw:"nadine123", role:"Admin",  level:"Management", dept:"Support-Koordination",     active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false},
+  {id:3,  name:"Elza Gerbeshi",      email:"e.gerbeshi@leximona.ch",    pw:"elza123",   role:"Admin",  level:"Management", dept:"Administration",           active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false},
+  {id:4,  name:"Simon Bingisser",    email:"s.bingisser@leximona.ch",   pw:"simon123",  role:"Admin",  level:"Management", dept:"Support-Koordination",     active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false},
+  // ── 1st Level – Junior Technicians (Teamleiter + 5 Techniker) ──
+  {id:5,  name:"Luca Berger",        email:"l.berger@leximona.ch",      pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, isTeamLead:true,  title:"Teamleiter 1st Level"},
+  {id:6,  name:"Mia Schneider",      email:"m.schneider@leximona.ch",   pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Technician"},
+  {id:7,  name:"Noah Fischer",       email:"n.fischer@leximona.ch",     pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Technician"},
+  {id:8,  name:"Lea Zimmermann",     email:"l.zimm@leximona.ch",        pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Technician"},
+  {id:9,  name:"Tim Müller",         email:"t.mueller@leximona.ch",     pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Technician"},
+  {id:10, name:"Jana Weber",         email:"j.weber@leximona.ch",       pw:"agent123",  role:"Agent",  level:"1st Level",  dept:"Netzwerk",                 active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Technician"},
+  // ── 2nd Level – Junior Professionals (Teamleiter + Spezialisten) ──
+  {id:11, name:"Marc Huber",         email:"m.huber@leximona.ch",       pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"Win / OS",                 active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, isTeamLead:true,  title:"Teamleiter 2nd Level"},
+  {id:12, name:"Sara Keller",        email:"s.keller@leximona.ch",      pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Professional"},
+  {id:13, name:"Ana Lüthi",          email:"a.luethi@leximona.ch",      pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"Netzwerk",                 active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Professional"},
+  {id:14, name:"David Meier",        email:"d.meier@leximona.ch",       pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Junior Professional"},
+  {id:15, name:"Laura Baumann",      email:"l.baumann@leximona.ch",     pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"Netzwerk",                 active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Network Junior Engineer"},
+  {id:16, name:"Klaus Richter",      email:"k.richter@leximona.ch",     pw:"agent123",  role:"Agent",  level:"2nd Level",  dept:"Unix / Windows",           active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Senior Engineer"},
+  // ── 3rd Level – Senior Specialists (Teamleiter + Senior Engineers) ──
+  {id:17, name:"Felix Wagner",       email:"f.wagner@leximona.ch",      pw:"agent123",  role:"Agent",  level:"3rd Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, isTeamLead:true,  title:"Teamleiter 3rd Level"},
+  {id:18, name:"Julia Brunner",      email:"j.brunner@leximona.ch",     pw:"agent123",  role:"Agent",  level:"3rd Level",  dept:"Windows Senior Engineer",  active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Senior Engineer"},
+  {id:19, name:"Tobias Baumann",     email:"t.baumann@leximona.ch",     pw:"agent123",  role:"Agent",  level:"3rd Level",  dept:"Unix / Senior Engineer",   active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Senior Engineer"},
+  {id:20, name:"Nina Schulz",        email:"n.schulz@leximona.ch",      pw:"agent123",  role:"Agent",  level:"3rd Level",  dept:"Network Senior Analyst",   active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Senior Analyst"},
+  {id:21, name:"Erik Braun",         email:"e.braun@leximona.ch",       pw:"agent123",  role:"Agent",  level:"3rd Level",  dept:"User & Applikation",       active:true, slaId:null, company:"Leximona IT Solution", isCustomer:false, title:"Senior Analyst"},
+  // ── Externe Kunden ──
+  {id:22, name:"Max Muster",         email:"m.muster@musterfirma.ch",   pw:"kunde123",  role:"Kunde",  level:"Extern",     dept:"Kunde",                    active:true, slaId:null, company:"Muster AG",            isCustomer:true},
+  {id:23, name:"Sandra Gamma",       email:"s.gamma@gamma.ch",          pw:"kunde123",  role:"Kunde",  level:"Extern",     dept:"Kunde",                    active:true, slaId:null, company:"Gamma SA",             isCustomer:true},
+];
+
+const CATS=["Hardware","Software","Netzwerk","Cloud","User & Applikation","Betriebssystem","Sicherheit","Sonstiges"];
+const CAT_ICONS={"Hardware":"cpu","Software":"apps","Netzwerk":"network","Cloud":"cloud","User & Applikation":"device-laptop","Betriebssystem":"server","Sicherheit":"lock","Sonstiges":"dots-circle-horizontal"};
+const PRIOS=["Kritisch","Hoch","Mittel","Niedrig"];
+const PRIO_ICONS={Kritisch:"alert-octagon",Hoch:"alert-triangle",Mittel:"info-circle",Niedrig:"arrow-down-circle"};
+const STATS=["Neu","Offen","In Bearbeitung","Wartend","Eskaliert","Gelöst","Geschlossen"];
+const STAT_ICONS={"Neu":"sparkles","Offen":"circle","In Bearbeitung":"clock","Wartend":"hourglass","Eskaliert":"alert-triangle","Gelöst":"circle-check","Geschlossen":"circle-x"};
+const LVLS=["1st Level","2nd Level","3rd Level"];
+const PC={Kritisch:{c:C.red,bg:C.redBg,bd:C.redBd},Hoch:{c:C.amber,bg:C.amberBg,bd:C.amberBd},Mittel:{c:C.b600,bg:C.b100,bd:C.b200},Niedrig:{c:C.n500,bg:C.n100,bd:C.n200}};
+const SC={"Neu":{c:C.violetMid,bg:C.violetBg},"Offen":{c:C.b600,bg:C.b100},"In Bearbeitung":{c:C.amber,bg:C.amberBg},"Wartend":{c:"#9333EA",bg:"#F5F0FE"},"Eskaliert":{c:C.red,bg:C.redBg},"Gelöst":{c:C.emerald,bg:C.emeraldBg},"Geschlossen":{c:C.n500,bg:C.n100}};
+let _tc=1;
+
+// ── ATOMS ────────────────────────────────────────────────────────────────────
+function Ic({n,s,style}){
+  const sz=s||16;
+  const sw=2;
+  const P={fill:"none",stroke:"currentColor",strokeWidth:sw,strokeLinecap:"round",strokeLinejoin:"round"};
+  const paths={
+    "x":<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+    "plus":<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
+    "minus":<line x1="5" y1="12" x2="19" y2="12"/>,
+    "check":<polyline points="20 6 9 17 4 12"/>,
+    "circle-check":<><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></>,
+    "circle-x":<><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></>,
+    "circle":<circle cx="12" cy="12" r="9"/>,
+    "chevron-right":<polyline points="9 18 15 12 9 6"/>,
+    "chevron-down":<polyline points="6 9 12 15 18 9"/>,
+    "chevron-up":<polyline points="18 15 12 9 6 15"/>,
+    "arrow-right":<><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></>,
+    "arrow-down-circle":<><circle cx="12" cy="12" r="9"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="8" x2="12" y2="16"/></>,
+    "search":<><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>,
+    "user":<><circle cx="12" cy="7" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></>,
+    "user-check":<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2"/><polyline points="17 11 19 13 23 9"/></>,
+    "user-plus":<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></>,
+    "user-x":<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/></>,
+    "user-off":<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 12-5.8"/><line x1="2" y1="2" x2="22" y2="22"/></>,
+    "user-edit":<><path d="M11 21H5a2 2 0 0 1-2-2v-1a4 4 0 0 1 4-4h4"/><circle cx="9" cy="7" r="4"/><path d="M19.4 14.6 21 16.2l-5.8 5.8H13v-2.6l5.8-5.8a1.13 1.13 0 0 1 1.6 0z"/></>,
+    "users":<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2"/><path d="M16 3.5a4 4 0 0 1 0 7"/><path d="M23 21v-2a7 7 0 0 0-5-6.7"/></>,
+    "login":<><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></>,
+    "logout":<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>,
+    "mail":<><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></>,
+    "lock":<><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></>,
+    "key":<><circle cx="8" cy="15" r="4"/><line x1="10.85" y1="12.15" x2="19" y2="4"/><line x1="18" y1="5" x2="20" y2="7"/><line x1="15" y1="8" x2="17" y2="10"/></>,
+    "shield":<path d="M12 2 4 5v6c0 5.5 3.5 9.7 8 11 4.5-1.3 8-5.5 8-11V5l-8-3z"/>,
+    "shield-check":<><path d="M12 2 4 5v6c0 5.5 3.5 9.7 8 11 4.5-1.3 8-5.5 8-11V5l-8-3z"/><polyline points="9 12 11 14 15 10"/></>,
+    "ticket":<><path d="M3 9a2 2 0 0 0 0 4v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a2 2 0 0 1 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3z"/></>,
+    "layout-dashboard":<><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></>,
+    "clipboard-list":<><rect x="6" y="3" width="12" height="18" rx="2"/><rect x="9" y="1.5" width="6" height="3" rx="1"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="15" y2="15"/></>,
+    "settings":<><circle cx="12" cy="12" r="3"/><path d="M19.4 13a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V19a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 17.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></>,
+    "bell":<><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></>,
+    "moon":<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>,
+    "sun":<><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></>,
+    "alarm":<><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><line x1="5" y1="3" x2="2" y2="6"/><line x1="22" y1="6" x2="19" y2="3"/></>,
+    "alert-circle":<><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16" x2="12.01" y2="16"/></>,
+    "alert-triangle":<><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></>,
+    "alert-octagon":<><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></>,
+    "info-circle":<><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></>,
+    "clock":<><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></>,
+    "hourglass":<><path d="M5 22h14M5 2h14M18 22v-4.17a2 2 0 0 0-.59-1.41L13 12l4.41-4.42A2 2 0 0 0 18 6.17V2M6 22v-4.17a2 2 0 0 1 .59-1.41L11 12 6.59 7.58A2 2 0 0 1 6 6.17V2"/></>,
+    "sparkles":<><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></>,
+    "calendar":<><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
+    "history":<><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 16 14"/></>,
+    "device-floppy":<><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></>,
+    "edit":<><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></>,
+    "building":<><rect x="4" y="2" width="16" height="20" rx="1"/><line x1="9" y1="6" x2="9" y2="6.01"/><line x1="15" y1="6" x2="15" y2="6.01"/><line x1="9" y1="10" x2="9" y2="10.01"/><line x1="15" y1="10" x2="15" y2="10.01"/><line x1="9" y1="14" x2="9" y2="14.01"/><line x1="15" y1="14" x2="15" y2="14.01"/><line x1="9" y1="22" x2="9" y2="18"/><line x1="15" y1="22" x2="15" y2="18"/></>,
+    "briefcase":<><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></>,
+    "category":<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    "flag":<><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></>,
+    "layers-difference":<><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></>,
+    "list":<><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></>,
+    "note":<><path d="M4 4h13l3 3v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><line x1="6" y1="9" x2="14" y2="9"/><line x1="6" y1="13" x2="14" y2="13"/></>,
+    "inbox":<><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></>,
+    "table":<><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></>,
+    "chart-bar":<><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/></>,
+    "gauge":<><circle cx="12" cy="13" r="8"/><polyline points="12 13 15 10"/><line x1="9" y1="4.5" x2="9" y2="4.5"/></>,
+    "download":<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
+    "upload":<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
+    "paperclip":<path d="M21.44 11.05 12.25 20.24a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.19 5.19L9.66 17.65a1.83 1.83 0 0 1-2.6-2.6l8.49-8.48"/>,
+    "file":<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></>,
+    "send":<><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></>,
+    "message-circle":<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>,
+    "book":<><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>,
+    "devices":<><rect x="2" y="3" width="14" height="10" rx="1"/><line x1="9" y1="17" x2="9" y2="13"/><line x1="5" y1="17" x2="13" y2="17"/><rect x="17" y="9" width="5" height="9" rx="1"/></>,
+    "cpu":<><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="4"/><line x1="15" y1="2" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="22"/><line x1="15" y1="20" x2="15" y2="22"/><line x1="2" y1="9" x2="4" y2="9"/><line x1="2" y1="15" x2="4" y2="15"/><line x1="20" y1="9" x2="22" y2="9"/><line x1="20" y1="15" x2="22" y2="15"/></>,
+    "server":<><rect x="2" y="3" width="20" height="7" rx="1"/><rect x="2" y="14" width="20" height="7" rx="1"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></>,
+    "router":<><rect x="3" y="11" width="18" height="7" rx="1"/><line x1="7" y1="15" x2="7.01" y2="15"/><line x1="11" y1="15" x2="11.01" y2="15"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></>,
+    "printer":<><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></>,
+    "apps":<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    "network":<><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2M12 12V8"/></>,
+    "cloud":<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>,
+    "device-laptop":<><rect x="3" y="4" width="18" height="12" rx="1"/><line x1="2" y1="20" x2="22" y2="20"/></>,
+    "dots-circle-horizontal":<><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="8.01" y2="12"/><line x1="12" y1="12" x2="12.01" y2="12"/><line x1="16" y1="12" x2="16.01" y2="12"/></>,
+    "crown":<polygon points="2 18 6 7 12 13 18 7 22 18 2 18"/>,
+    "headset":<><path d="M3 14a9 9 0 0 1 18 0"/><path d="M21 14v4a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 14v4a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></>,
+    "phone":<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.1 2H7.1a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.1 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>,
+    "map":<><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></>,
+    "map-pin":<><path d="M21 10c0 6.5-9 12-9 12S3 16.5 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></>,
+    "shield-lock":<><path d="M12 2 4 5v6c0 5.5 3.5 9.7 8 11 4.5-1.3 8-5.5 8-11V5l-8-3z"/><rect x="9" y="10" width="6" height="5" rx="1"/><path d="M10.5 10V8.5a1.5 1.5 0 0 1 3 0V10"/></>,
+    "bell-ringing":<><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></>,
+    "database":<><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></>,
+    "text-size":<><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></>,
+    "loader-2":<><path d="M21 12a9 9 0 1 1-6.219-8.56"/></>,
+    "eye":<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></>,
+    "eye-off":<><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></>,
+    "external-link":<><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></>,
+    "credit-card":<><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></>,
+    "pencil-plus":<><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></>,
+    "shield-star":<><path d="M12 2 4 5v6c0 5.5 3.5 9.7 8 11 4.5-1.3 8-5.5 8-11V5l-8-3z"/><polygon points="12 8 13.2 10.4 16 10.8 14 12.7 14.5 15.5 12 14.1 9.5 15.5 10 12.7 8 10.8 10.8 10.4"/></>,
+    "toggle-right":<><rect x="1" y="5" width="22" height="14" rx="7"/><circle cx="16" cy="12" r="3"/></>,
+  };
+  const body=paths[n]||<circle cx="12" cy="12" r="9"/>;
+  return <svg width={sz} height={sz} viewBox="0 0 24 24" style={{display:"inline-block",verticalAlign:"middle",flexShrink:0,...(style||{})}} {...P}>{body}</svg>;
+}
+
+function TablerIconsLoader(){
+  return null;
+}
+
+function Badge({label,c,bg,bd,small}){
+  return(<span style={{display:"inline-flex",alignItems:"center",gap:4,padding:small?"2px 8px":"3px 10px",borderRadius:20,background:bg||C.n100,color:c||C.n700,border:"1px solid "+(bd||C.n200),fontSize:small?10:11,fontWeight:700,whiteSpace:"nowrap"}}>{label}</span>);
+}
+
+function Avatar({name,size,bg}){
+  const sz=size||32;
+  return(<div style={{width:sz,height:sz,borderRadius:"50%",background:bg||C.b600,display:"flex",alignItems:"center",justifyContent:"center",fontSize:sz*.36,fontWeight:700,color:"#fff",flexShrink:0}}>{INITIALS(name)}</div>);
+}
+
+function Card({children,style,onClick}){
+  return(<div onClick={onClick} style={{background:C.white,border:"1px solid "+C.border,borderRadius:12,overflow:"hidden",boxShadow:"0 1px 4px rgba(13,26,50,.04)",...style}}>{children}</div>);
+}
+
+function SLABar({createdAt,level,status,slaId}){
+  const sla=getSLA(level,slaId);
+  const elapsed=ELAPSED(createdAt);
+  const done=status==="Gelöst"||status==="Geschlossen";
+  if(done)return <Badge label="Abgeschlossen" c={C.emerald} bg={C.emeraldBg} bd={C.emeraldBd} small/>;
+  const pct=Math.min((elapsed/sla)*100,100);
+  const over=elapsed>sla;
+  const barC=over?C.redMid:pct>75?C.amberMid:C.a500;
+  return(
+    <div style={{minWidth:96}}>
+      <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:over?C.red:C.n500,marginBottom:3,fontWeight:600}}>
+        <span>{elapsed}m</span><span>{over?"SLA verletzt":sla+"m SLA"}</span>
+      </div>
+      <div style={{height:6,background:C.n200,borderRadius:4,overflow:"hidden"}}>
+        <div style={{width:pct+"%",height:"100%",background:barC,borderRadius:4}}/>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+function LeximonaIcon({size=40}){
+  const s=size;
+  // Colours from the actual logo image
+  const bg    ="#2D4840";   // dark teal fill
+  const ringC ="#3D6B58";   // medium teal ring border
+  const innerC="#3A5E4E";   // subtle inner ring
+  const traceC="#6BBF8A";   // green PCB traces
+  const dotC  ="#7ECB99";   // green dots on ring
+  const wht   ="#FFFFFF";   // white L
+  const iCol  ="#7ECB99";   // green i
+
+  // Helper: point on circle of radius r at angle deg
+  const pt=(r,deg)=>{
+    const a=deg*Math.PI/180;
+    return [s/2+Math.cos(a)*r, s/2+Math.sin(a)*r];
+  };
+
+  const Ro=s*0.46;   // outer ring radius
+  const Ri=s*0.30;   // inner ring radius
+  const Rm=(Ro+Ri)/2; // mid of the thick ring
+
+  // PCB trace positions:4 straight spokes (at 0°,90°,180°,270°)
+  // + 4 corner dots (at 45°,135°,225°,315°)
+  // + small tick-nodes along the ring
+  const spokes=[0,90,180,270];
+  const corners=[45,135,225,315];
+  // Many tiny dots around the ring at every ~20°
+  const ringDots=Array.from({length:18},(_,i)=>i*20);
+
+  return(
+    <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} fill="none">
+      <circle cx={s/2} cy={s/2} r={Ro+s*0.035} fill={bg}/>
+      <circle cx={s/2} cy={s/2} r={Rm} stroke={ringC} strokeWidth={Ro-Ri} fill="none"/>
+      <circle cx={s/2} cy={s/2} r={Ri} stroke={innerC} strokeWidth={s*0.018} fill="none"/>
+      {spokes.map(deg=>{
+        const [x1,y1]=pt(Ri,deg);
+        const [x2,y2]=pt(Ro-s*0.01,deg);
+        return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} stroke={traceC} strokeWidth={s*0.04} strokeLinecap="round" opacity="0.9"/>;
+      })}
+      {corners.map(deg=>{
+        const [x,y]=pt(Rm,deg);
+        return <circle key={deg} cx={x} cy={y} r={s*0.04} fill={dotC} opacity="0.95"/>;
+      })}
+      {ringDots.map(deg=>{
+        const skip=spokes.includes(deg)||corners.includes(deg);
+        if(skip) return null;
+        const [x,y]=pt(Rm,deg);
+        return <circle key={"r"+deg} cx={x} cy={y} r={s*0.012} fill={traceC} opacity="0.45"/>;
+      })}
+      {/* Vertical stroke */}
+      <line
+        x1={s*0.32} y1={s*0.26}
+        x2={s*0.32} y2={s*0.74}
+        stroke={wht} strokeWidth={s*0.08} strokeLinecap="round"/>
+      <line
+        x1={s*0.32} y1={s*0.74}
+        x2={s*0.52} y2={s*0.74}
+        stroke={wht} strokeWidth={s*0.08} strokeLinecap="round"/>
+      {/* dot */}
+      <circle cx={s*0.66} cy={s*0.29} r={s*0.065} fill={iCol}/>
+      <line
+        x1={s*0.66} y1={s*0.40}
+        x2={s*0.66} y2={s*0.74}
+        stroke={iCol} strokeWidth={s*0.08} strokeLinecap="round"/>
+    </svg>
+  );
+}
+
+function Logo(){
+  return(
+    <div style={{display:"flex",alignItems:"center",gap:10}}>
+      <LeximonaIcon size={40}/>
+      <div>
+        <div style={{fontSize:13,fontWeight:700,color:"#fff",letterSpacing:"0.3px",lineHeight:1.2,fontFamily:"Georgia,serif"}}>Leximona</div>
+        <div style={{fontSize:8,fontWeight:400,color:"rgba(255,255,255,0.5)",letterSpacing:"1.2px",marginTop:2,fontFamily:"Arial,sans-serif"}}>IT SOLUTION</div>
+      </div>
+    </div>
+  );
+}
+
+// ── LOGIN ────────────────────────────────────────────────────────────────────
+function LoginPage({onLogin}){
+  const [email,setEmail]=useState("");
+  const [pw,setPw]=useState("");
+  const [err,setErr]=useState("");
+  const [show,setShow]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const handle=()=>{
+    setLoading(true);setErr("");
+    setTimeout(()=>{
+      const u=USERS_SEED.find(u=>u.email===email&&u.pw===pw&&u.active);
+      if(u)onLogin(u);else{setErr("E-Mail oder Passwort ungueltig.");setLoading(false);}
+    },300);
+  };
+  const inp={width:"100%",padding:"10px 13px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(145deg,"+C.b900+" 0%,"+C.b700+" 60%,"+C.b800+" 100%)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div style={{width:"100%",maxWidth:420}}>
+        <div style={{textAlign:"center",marginBottom:36}}>
+          <div style={{marginBottom:16,display:"flex",justifyContent:"center"}}><LeximonaIcon size={90}/></div>
+          <div style={{fontSize:22,fontWeight:700,color:"#fff",letterSpacing:"0.2px",fontFamily:"Georgia,serif",marginTop:8}}>Leximona IT Solution</div>
+          <div style={{fontSize:11,color:C.b300,letterSpacing:"1.4px",marginTop:6,fontWeight:500}}>TICKET MANAGEMENT SYSTEM</div>
+        </div>
+        <div style={{background:C.white,borderRadius:18,padding:"32px",boxShadow:"0 24px 64px rgba(0,0,0,.35)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:22}}>
+            <Ic n="login" s={18} style={{color:C.b500}}/>
+            <span style={{fontSize:17,fontWeight:800,color:C.n900}}>Anmelden</span>
+          </div>
+          {err&&(
+            <div style={{display:"flex",alignItems:"center",gap:8,padding:"10px 13px",background:C.redBg,border:"1px solid "+C.redBd,borderRadius:9,marginBottom:16,fontSize:12,color:C.red,fontWeight:600}}>
+              <Ic n="alert-circle" s={14}/>{err}
+            </div>
+          )}
+          <div style={{marginBottom:14}}>
+            <label style={{fontSize:11,fontWeight:700,color:C.n600,display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
+              <Ic n="mail" s={12}/>E-MAIL
+            </label>
+            <input value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handle()} placeholder="name@leximona.ch" style={inp}/>
+          </div>
+          <div style={{marginBottom:24}}>
+            <label style={{fontSize:11,fontWeight:700,color:C.n600,display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
+              <Ic n="lock" s={12}/>PASSWORT
+            </label>
+            <div style={{position:"relative"}}>
+              <input value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handle()} type={show?"text":"password"} placeholder="........" style={{...inp,paddingRight:40}}/>
+              <button onClick={()=>setShow(v=>!v)} style={{position:"absolute",right:11,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:C.n400,display:"flex",padding:0}}>
+                <Ic n={show?"eye-off":"eye"} s={15}/>
+              </button>
+            </div>
+          </div>
+          <button onClick={handle} disabled={loading} style={{width:"100%",padding:"12px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",opacity:loading?.7:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+            <Ic n={loading?"loader-2":"login"} s={16}/>{loading?"Anmelden...":"Anmelden"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── SIDEBAR ──────────────────────────────────────────────────────────────────
+function Sidebar({page,setPage,user,onLogout}){
+  const nav=[
+    {id:"dashboard",    icon:"layout-dashboard",label:"Dashboard"},
+    {id:"tickets",      icon:"ticket",           label:"Tickets",              roles:["Admin"]},
+    {id:"mytickets",    icon:"clipboard-list",   label:"Meine Tickets",        roles:["Agent"]},
+    {id:"assigned",     icon:"user-check",       label:"Zugewiesen an mich"},
+    {id:"reports",      icon:"chart-bar",        label:"Berichte"},
+    {id:"assets",       icon:"devices",          label:"Assets",               roles:["Admin"]},
+    {id:"kb",           icon:"book",             label:"Wissensdatenbank"},
+    {id:"sla",          icon:"shield-check",     label:"SLA & Abos"},
+    {id:"users",        icon:"users",            label:"Benutzer",             roles:["Admin"]},
+    {id:"settings",     icon:"settings",         label:"Einstellungen"},
+  ].filter(n=>{
+    if(user.role==="Kunde") return ["mytickets","reports","sla"].includes(n.id);
+    return !n.roles||n.roles.includes(user.role);
+  });
+  const roleCol={Admin:C.violetMid,Dispatcher:C.a400,Agent:C.b300};
+  return(
+    <div style={{width:228,background:C.b900,display:"flex",flexDirection:"column",flexShrink:0,height:"100vh",position:"sticky",top:0}}>
+      <div style={{padding:"22px 20px 18px",borderBottom:"1px solid rgba(255,255,255,.07)"}}>
+        <Logo/>
+      </div>
+      <nav style={{flex:1,padding:"12px 10px",display:"flex",flexDirection:"column",gap:2}}>
+        {nav.map(n=>{
+          const active=page===n.id;
+          return(
+            <button key={n.id} onClick={()=>setPage(n.id)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",borderRadius:9,border:"none",background:active?"rgba(255,255,255,.11)":"transparent",color:active?"#fff":"rgba(255,255,255,.46)",fontSize:13,fontWeight:active?600:400,cursor:"pointer",textAlign:"left",transition:"background .12s",position:"relative"}}>
+              {active&&<div style={{position:"absolute",left:0,top:"50%",transform:"translateY(-50%)",width:3,height:20,borderRadius:"0 3px 3px 0",background:C.b300}}/>}
+              <div style={{width:28,height:28,borderRadius:7,background:active?"rgba(255,255,255,.12)":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"background .12s"}}>
+                <Ic n={n.icon} s={15}/>
+              </div>
+              {n.label}
+            </button>
+          );
+        })}
+      </nav>
+      <div style={{padding:"12px 10px",borderTop:"1px solid rgba(255,255,255,.07)"}}>
+        <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:10,background:"rgba(255,255,255,.06)",marginBottom:6}}>
+          <Avatar name={user.name} size={32} bg={C.b500}/>
+          <div style={{overflow:"hidden",flex:1}}>
+            <div style={{fontSize:12,fontWeight:700,color:"#fff",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.name}</div>
+            <div style={{fontSize:10,marginTop:1,color:roleCol[user.role]||C.b300,fontWeight:600,display:"flex",alignItems:"center",gap:3}}>
+              <Ic n={user.role==="Admin"?"crown":"user"} s={9}/>{user.role}
+            </div>
+          </div>
+        </div>
+        <button onClick={onLogout} style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:"7px 12px",borderRadius:8,border:"none",background:"transparent",color:"rgba(255,255,255,.3)",fontSize:12,cursor:"pointer"}}>
+          <Ic n="logout" s={13}/>Abmelden
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── TICKET MODAL ─────────────────────────────────────────────────────────────
+function TicketModal({onClose,onSave,users,editTicket,currentUser,isDispatcher}){
+  const init=editTicket||{};
+  const isKunde=currentUser.role==="Kunde";
+  const liveUser=users.find(u=>u.id===currentUser.id)||currentUser;
+  const slaPlan=SLA_PLANS.find(p=>p.id===liveUser.slaId)||null;
+  const [form,setForm]=useState({title:init.title||"",customer:init.customer||currentUser.company||"",category:init.category||CATS[0],priority:init.priority||"Mittel",level:init.level||"1st Level",assigneeId:init.assigneeId||null,description:init.description||"",attachments:init.attachments||[]});
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const addFiles=e=>{
+    const files=Array.from(e.target.files||[]).map(f=>f.name);
+    if(files.length)set("attachments",[...form.attachments,...files]);
+    e.target.value="";
+  };
+  const removeFile=i=>set("attachments",form.attachments.filter((_,idx)=>idx!==i));
+  const agents=users.filter(u=>u.active&&u.role==="Agent");
+  const customers=users.filter(u=>u.active&&u.isCustomer);
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5,letterSpacing:"0.4px"};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"28px",width:"min(540px,96vw)",maxHeight:"92vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22}}>
+          <div style={{display:"flex",alignItems:"center",gap:9}}>
+            <div style={{width:36,height:36,borderRadius:10,background:C.b50,border:"1px solid "+C.b200,display:"flex",alignItems:"center",justifyContent:"center"}}>
+              <Ic n="ticket" s={18} style={{color:C.b500}}/>
+            </div>
+            <span style={{fontSize:17,fontWeight:800,color:C.n900}}>{editTicket?"Ticket bearbeiten":"Neues Ticket"}</span>
+          </div>
+          <button onClick={onClose} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+        </div>
+        {slaPlan&&(
+          <div style={{background:"linear-gradient(135deg,"+C.b50+","+C.a50+")",border:"1px solid "+C.b200,borderRadius:10,padding:"10px 14px",marginBottom:18,display:"flex",alignItems:"center",gap:10}}>
+            <Ic n={slaPlan.icon} s={16} style={{color:C.b500,flexShrink:0}}/>
+            <div style={{fontSize:12,color:C.n700}}>Ihr SLA-Abo: <strong style={{color:C.b600}}>{slaPlan.name}</strong> &mdash; 1st Level Reaktionszeit: <strong>{slaPlan.r1} Min</strong></div>
+          </div>
+        )}
+        <div style={{display:"grid",gap:14}}>
+          <div><label style={lbl}><Ic n="text-size" s={11}/>TITEL *</label><input style={inp} value={form.title} onChange={e=>set("title",e.target.value)} placeholder="Kurze Beschreibung des Problems"/></div>
+          <div>
+          <label style={lbl}><Ic n="building" s={11}/>KUNDE / FIRMA *</label>
+          <div style={{display:"flex",gap:8}}>
+            <input style={{...inp,flex:1}} value={form.customer} onChange={e=>set("customer",e.target.value)} placeholder="z.B. Muster AG"/>
+            {customers.length>0&&(
+              <select style={{...inp,width:"auto",minWidth:160,flex:"0 0 auto"}} value="" onChange={e=>{if(e.target.value)set("customer",e.target.value);}}>
+                <option value="">Kunde wählen…</option>
+                {customers.map(c=><option key={c.id} value={c.company}>{c.name+" – "+c.company}</option>)}
+              </select>
+            )}
+          </div>
+        </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:13}}>
+            <div><label style={lbl}><Ic n="category" s={11}/>KATEGORIE</label>
+              <select style={inp} value={form.category} onChange={e=>set("category",e.target.value)}>{CATS.map(c=><option key={c}>{c}</option>)}</select>
+            </div>
+            <div><label style={lbl}><Ic n="flag" s={11}/>PRIORITÄT</label>
+              <select style={inp} value={form.priority} onChange={e=>set("priority",e.target.value)}>{PRIOS.map(p=><option key={p}>{p}</option>)}</select>
+            </div>
+          </div>
+          {!isKunde&&(
+          <div>
+            <label style={lbl}><Ic n="layers-difference" s={11}/>SUPPORT LEVEL</label>
+            <div style={{display:"flex",gap:8}}>
+              {LVLS.map(l=><button key={l} onClick={()=>set("level",l)} style={{flex:1,padding:"9px 0",borderRadius:9,fontSize:12,fontWeight:700,cursor:"pointer",border:"2px solid "+(form.level===l?C.b500:C.border),background:form.level===l?C.b500:C.white,color:form.level===l?"#fff":C.n600,display:"flex",alignItems:"center",justifyContent:"center",gap:5}}>
+                <Ic n="user-check" s={12}/>{l}
+              </button>)}
+            </div>
+          </div>
+          )}
+          {isDispatcher&&!isKunde&&(
+            <div><label style={lbl}><Ic n="user-plus" s={11}/>ZUWEISEN AN</label>
+              <select style={inp} value={form.assigneeId||""} onChange={e=>set("assigneeId",e.target.value?Number(e.target.value):null)}>
+                <option value="">- Nicht zugewiesen -</option>
+                {agents.map(u=><option key={u.id} value={u.id}>{u.name+" – "+u.level+" · "+u.dept}</option>)}
+              </select>
+            </div>
+          )}
+          <div>
+            <label style={lbl}><Ic n="paperclip" s={11}/>ANHÄNGE</label>
+            <label style={{display:"flex",alignItems:"center",gap:7,padding:"9px 12px",borderRadius:9,border:"1.5px dashed "+C.border,fontSize:12,color:C.n500,cursor:"pointer",background:C.n50}}>
+              <Ic n="upload" s={13}/>Dateien auswählen...
+              <input type="file" multiple onChange={addFiles} style={{display:"none"}}/>
+            </label>
+            {form.attachments.length>0&&(
+              <div style={{display:"flex",flexDirection:"column",gap:5,marginTop:8}}>
+                {form.attachments.map((f,i)=>(
+                  <div key={i} style={{display:"flex",alignItems:"center",gap:7,padding:"6px 10px",background:C.b50,borderRadius:7,border:"1px solid "+C.b200}}>
+                    <Ic n="file" s={12} style={{color:C.b500,flexShrink:0}}/>
+                    <span style={{fontSize:11,color:C.n700,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{f}</span>
+                    <button onClick={()=>removeFile(i)} style={{background:"none",border:"none",cursor:"pointer",color:C.n400,padding:0,display:"flex"}}><Ic n="x" s={12}/></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div><label style={lbl}><Ic n="note" s={11}/>BESCHREIBUNG</label><textarea style={{...inp,resize:"vertical",minHeight:76}} value={form.description} onChange={e=>set("description",e.target.value)} placeholder="Detaillierte Problembeschreibung..."/></div>
+          <div style={{display:"flex",gap:10,marginTop:2}}>
+            <button onClick={onClose} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Ic n="x" s={14}/>Abbrechen</button>
+            <button onClick={()=>form.title&&form.customer&&onSave(form,slaPlan)} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+              <Ic n={editTicket?"device-floppy":"plus"} s={15}/>{editTicket?"Speichern":"Ticket erstellen"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── TICKET DETAIL ────────────────────────────────────────────────────────────
+function TicketDetail({ticket,onClose,onUpdate,users,canAssign,canChangeStatus,currentUser,setTickets}){
+  const [status,setStatus]=useState(ticket.status);
+  const [assigneeId,setAssigneeId]=useState(ticket.assigneeId);
+  const [tab,setTab]=useState("details");
+  const [commentText,setCommentText]=useState("");
+  const [,tick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),30000);return()=>clearInterval(t);},[]);
+  const assignee=users.find(u=>u.id===assigneeId);
+  const agents=users.filter(u=>u.active&&u.role==="Agent");
+  const sc=SC[status]||SC["Offen"];
+  const pc=PC[ticket.priority]||PC.Niedrig;
+  const slaPlan=SLA_PLANS.find(p=>p.id===ticket.slaId)||null;
+  const comments=ticket.comments||[];
+  const history=ticket.history||[];
+  const addComment=()=>{
+    if(!commentText.trim()||!setTickets)return;
+    const c={ts:NOW(),user:currentUser?currentUser.name:"Unbekannt",text:commentText.trim()};
+    setTickets(ts=>ts.map(t=>t.id===ticket.id?{...t,comments:[...(t.comments||[]),c],history:[...(t.history||[]),{ts:NOW(),user:currentUser?currentUser.name:"Unbekannt",action:"Kommentar hinzugefügt"}]}:t));
+    setCommentText("");
+  };
+  const TabBtn=({id,icon,label,count})=>(
+    <button onClick={()=>setTab(id)} style={{flex:1,padding:"9px 4px",border:"none",borderBottom:"2px solid "+(tab===id?C.b500:"transparent"),background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:5,fontSize:11.5,fontWeight:tab===id?700:500,color:tab===id?C.b600:C.n500}}>
+      <Ic n={icon} s={13}/>{label}{count>0&&<span style={{background:tab===id?C.b100:C.n100,color:tab===id?C.b600:C.n500,fontSize:9,fontWeight:700,padding:"1px 5px",borderRadius:8}}>{count}</span>}
+    </button>
+  );
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.45)",zIndex:200,display:"flex",justifyContent:"flex-end"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{width:"min(480px,100vw)",background:C.white,display:"flex",flexDirection:"column",boxShadow:"-8px 0 48px rgba(0,0,0,.18)"}}>
+        <div style={{background:"linear-gradient(135deg,"+C.b800+","+C.b700+")",padding:"20px 24px 20px"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:14}}>
+            <div>
+              <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}>
+                <Ic n="ticket" s={11} style={{color:C.b300}}/>
+                <span style={{fontSize:10,color:C.b300,fontWeight:700,letterSpacing:"1px",fontFamily:"monospace"}}>{ticket.id}</span>
+              </div>
+              <div style={{fontSize:16,fontWeight:800,color:"#fff",lineHeight:1.3,maxWidth:360}}>{ticket.title}</div>
+            </div>
+            <button onClick={onClose} style={{background:"rgba(255,255,255,.12)",border:"none",borderRadius:"50%",width:32,height:32,cursor:"pointer",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="x" s={15}/></button>
+          </div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            <Badge label={ticket.priority} c={pc.c} bg={pc.bg} bd={pc.bd} icon={PRIO_ICONS[ticket.priority]} small/>
+            <Badge label={status} c={sc.c} bg={sc.bg} icon={STAT_ICONS[status]} small/>
+            <Badge label={ticket.level} c={C.b200} bg="rgba(255,255,255,.12)" bd="rgba(255,255,255,.2)" small/>
+            {slaPlan&&<Badge label={slaPlan.name.replace(" Support","")} c={C.a200} bg="rgba(255,255,255,.1)" bd="rgba(255,255,255,.2)" icon={slaPlan.icon} small/>}
+          </div>
+        </div>
+        <div style={{display:"flex",borderBottom:"1px solid "+C.border,background:C.n50}}>
+          <TabBtn id="details" icon="info-circle" label="Details" count={0}/>
+          <TabBtn id="comments" icon="message-circle" label="Kommentare" count={comments.length}/>
+          <TabBtn id="history" icon="history" label="Historie" count={history.length}/>
+        </div>
+        <div style={{flex:1,overflowY:"auto",padding:"20px 24px",display:tab==="details"?"block":"none"}}>
+          {slaPlan&&(
+            <div style={{background:"linear-gradient(135deg,"+C.b50+","+C.a50+")",border:"1px solid "+C.b200,borderRadius:10,padding:"11px 14px",marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
+              <Ic n={slaPlan.icon} s={16} style={{color:C.b500,flexShrink:0}}/>
+              <div>
+                <div style={{fontSize:11,fontWeight:700,color:C.b600,marginBottom:1}}>SLA-Abo: {slaPlan.name}</div>
+                <div style={{fontSize:11,color:C.n700}}>1st {slaPlan.r1}m / 2nd {slaPlan.r2}m / 3rd {slaPlan.r3}m &bull; {slaPlan.hours}</div>
+              </div>
+            </div>
+          )}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
+            {[["building","Kunde",ticket.customer],["user","Ersteller",ticket.creatorName||"-"],["category","Kategorie",ticket.category],["calendar","Erstellt",FMT(ticket.createdAt)],["user-check","Zuständig",assignee?assignee.name:"-"],["briefcase","Abteilung",assignee?assignee.dept:"-"]].map(([icon,k,v])=>(
+              <div key={k} style={{background:C.n50,borderRadius:9,padding:"10px 12px",border:"1px solid "+C.n200}}>
+                <div style={{fontSize:9,color:C.n500,fontWeight:700,letterSpacing:"0.7px",marginBottom:4,display:"flex",alignItems:"center",gap:4}}>
+                  <Ic n={icon} s={9}/>{k.toUpperCase()}
+                </div>
+                <div style={{fontSize:12,fontWeight:600,color:C.n900}}>{v}</div>
+              </div>
+            ))}
+          </div>
+          {ticket.description&&(
+            <div style={{marginBottom:16}}>
+              <div style={{fontSize:9,fontWeight:700,color:C.n500,letterSpacing:"0.7px",marginBottom:6,display:"flex",alignItems:"center",gap:4}}><Ic n="note" s={9}/>BESCHREIBUNG</div>
+              <div style={{fontSize:13,color:C.n700,lineHeight:1.65,background:C.n50,borderRadius:9,padding:"11px 13px",border:"1px solid "+C.n200}}>{ticket.description}</div>
+            </div>
+          )}
+          {ticket.attachments&&ticket.attachments.length>0&&(
+            <div style={{marginBottom:16}}>
+              <div style={{fontSize:9,fontWeight:700,color:C.n500,letterSpacing:"0.7px",marginBottom:6,display:"flex",alignItems:"center",gap:4}}><Ic n="paperclip" s={9}/>ANHÄNGE ({ticket.attachments.length})</div>
+              <div style={{display:"flex",flexDirection:"column",gap:5}}>
+                {ticket.attachments.map((f,i)=>(
+                  <div key={i} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 11px",background:C.n50,borderRadius:8,border:"1px solid "+C.n200}}>
+                    <Ic n="file" s={12} style={{color:C.b500}}/><span style={{fontSize:11.5,color:C.n700}}>{f}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div style={{marginBottom:16}}>
+            <div style={{fontSize:9,fontWeight:700,color:C.n500,letterSpacing:"0.7px",marginBottom:7,display:"flex",alignItems:"center",gap:4}}><Ic n="clock" s={9}/>SLA STATUS</div>
+            <div style={{background:C.n50,borderRadius:9,padding:"11px 13px",border:"1px solid "+C.n200}}>
+              <SLABar createdAt={ticket.createdAt} level={ticket.level} status={ticket.status}/>
+            </div>
+          </div>
+          {canAssign&&(
+            <div style={{marginBottom:16}}>
+              <div style={{fontSize:9,fontWeight:700,color:C.n500,letterSpacing:"0.7px",marginBottom:6,display:"flex",alignItems:"center",gap:4}}><Ic n="user-plus" s={9}/>ZUWEISEN AN</div>
+              <select value={assigneeId||""} onChange={e=>setAssigneeId(e.target.value?Number(e.target.value):null)}
+                style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",fontFamily:"inherit"}}>
+                <option value="">- Nicht zugewiesen -</option>
+                {agents.map(u=><option key={u.id} value={u.id}>{u.name+" – "+u.level+" · "+u.dept}</option>)}
+              </select>
+            </div>
+          )}
+          {canChangeStatus&&(
+            <div style={{marginBottom:16}}>
+              <div style={{fontSize:9,fontWeight:700,color:C.n500,letterSpacing:"0.7px",marginBottom:7,display:"flex",alignItems:"center",gap:4}}><Ic n="toggle-right" s={9}/>STATUS SETZEN</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+                {STATS.map(s=>{const sc2=SC[s]||SC["Offen"];return(
+                  <button key={s} onClick={()=>setStatus(s)} style={{padding:"8px 4px",borderRadius:9,fontSize:11,fontWeight:600,cursor:"pointer",border:"2px solid "+(status===s?sc2.c:C.border),background:status===s?sc2.bg:C.white,color:status===s?sc2.c:C.n500,display:"flex",alignItems:"center",justifyContent:"center",gap:5}}>
+                    <Ic n={STAT_ICONS[s]} s={12}/>{s}
+                  </button>
+                );})}
+              </div>
+            </div>
+          )}
+          <div style={{background:"linear-gradient(135deg,"+C.b50+","+C.a50+")",border:"1px solid "+C.b200,borderRadius:10,padding:"12px 15px",display:"flex",gap:10,alignItems:"flex-start"}}>
+            <Ic n="info-circle" s={14} style={{color:C.b500,flexShrink:0,marginTop:1}}/>
+            <div>
+              <div style={{fontSize:9,fontWeight:700,color:C.b600,letterSpacing:"0.7px",marginBottom:4}}>ESKALATIONSREGEL</div>
+              <div style={{fontSize:12,color:C.n700,lineHeight:1.55}}>{ticket.level==="1st Level"?"SLA 15 Min - Überschreitung eskaliert automatisch zu 2nd Level":ticket.level==="2nd Level"?"SLA 30 Min - Überschreitung eskaliert automatisch zu 3rd Level":"SLA 60 Min - On-Site Spezialist aktiv, Rotation alle 2 Monate"}</div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{flex:1,overflowY:"auto",padding:"18px 24px",display:tab==="comments"?"flex":"none",flexDirection:"column"}}>
+          <div style={{flex:1,display:"flex",flexDirection:"column",gap:10,marginBottom:14}}>
+            {comments.length===0?(
+              <div style={{textAlign:"center",padding:"30px 0",color:C.n400}}>
+                <Ic n="message-circle" s={28} style={{color:C.n300,display:"block",margin:"0 auto 8px"}}/>
+                <div style={{fontSize:12,fontWeight:600}}>Noch keine Kommentare</div>
+              </div>
+            ):comments.map((c,i)=>(
+              <div key={i} style={{background:C.n50,border:"1px solid "+C.n200,borderRadius:10,padding:"10px 13px"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:5}}>
+                  <span style={{fontSize:11,fontWeight:700,color:C.b600,display:"flex",alignItems:"center",gap:5}}><Ic n="user" s={11}/>{c.user}</span>
+                  <span style={{fontSize:10,color:C.n400}}>{FMT(c.ts)}</span>
+                </div>
+                <div style={{fontSize:12.5,color:C.n700,lineHeight:1.5}}>{c.text}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:8,paddingTop:10,borderTop:"1px solid "+C.border}}>
+            <input value={commentText} onChange={e=>setCommentText(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addComment()} placeholder="Kommentar hinzufügen..." style={{flex:1,padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",fontFamily:"inherit"}}/>
+            <button onClick={addComment} style={{padding:"9px 16px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:5}}><Ic n="send" s={14}/>Senden</button>
+          </div>
+        </div>
+
+        <div style={{flex:1,overflowY:"auto",padding:"18px 24px",display:tab==="history"?"block":"none"}}>
+          {history.length===0?(
+            <div style={{textAlign:"center",padding:"30px 0",color:C.n400}}>
+              <Ic n="history" s={28} style={{color:C.n300,display:"block",margin:"0 auto 8px"}}/>
+              <div style={{fontSize:12,fontWeight:600}}>Keine Historie vorhanden</div>
+            </div>
+          ):(
+            <div style={{display:"flex",flexDirection:"column",gap:0}}>
+              {[...history].reverse().map((h,i)=>(
+                <div key={i} style={{display:"flex",gap:11,paddingBottom:14,position:"relative"}}>
+                  <div style={{display:"flex",flexDirection:"column",alignItems:"center",flexShrink:0}}>
+                    <div style={{width:9,height:9,borderRadius:"50%",background:C.b500,marginTop:4}}/>
+                    {i<history.length-1&&<div style={{width:2,flex:1,background:C.n200,marginTop:2}}/>}
+                  </div>
+                  <div style={{flex:1,paddingBottom:2}}>
+                    <div style={{fontSize:12.5,fontWeight:600,color:C.n900}}>{h.action}</div>
+                    <div style={{fontSize:11,color:C.n500,marginTop:1}}>{h.user} &bull; {FMT(h.ts)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {(canAssign||canChangeStatus)&&tab==="details"&&(
+          <div style={{padding:"15px 24px",borderTop:"1px solid "+C.border,background:C.n50}}>
+            <button onClick={()=>onUpdate(ticket.id,status,assigneeId)} style={{width:"100%",padding:"11px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}>
+              <Ic n="device-floppy" s={15}/>Änderungen speichern
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── TICKET TABLE ─────────────────────────────────────────────────────────────
+function TicketTable({tickets,users,onSelect}){
+  return(
+    <Card>
+      <table style={{width:"100%",borderCollapse:"collapse"}}>
+        <thead>
+          <tr style={{background:C.b900}}>
+            {[["ticket","ID"],["text-size","Titel / Kunde"],["category","Kategorie"],["flag","Priorität"],["layers-difference","Level"],["user-check","Zuständig"],["shield","SLA-Abo"],["toggle-right","Status"],["clock","SLA"]].map(([ic,h])=>(
+              <th key={h} style={{padding:"10px 14px",textAlign:"left",whiteSpace:"nowrap"}}>
+                <div style={{display:"flex",alignItems:"center",gap:5,fontSize:10,fontWeight:700,color:C.b300,letterSpacing:"0.7px"}}>
+                  <Ic n={ic} s={11}/>{h.toUpperCase()}
+                </div>
+              </th>
+            ))}
+            <th/>
+          </tr>
+        </thead>
+        <tbody>
+          {tickets.length===0
+            ?<tr><td colSpan={10} style={{padding:"60px",textAlign:"center"}}>
+              <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:10}}>
+                <div style={{width:48,height:48,borderRadius:14,background:C.n100,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="inbox" s={24} style={{color:C.n300}}/></div>
+                <div style={{fontSize:13,fontWeight:600,color:C.n500}}>Keine Tickets vorhanden</div>
+                <div style={{fontSize:12,color:C.n400}}>Noch keine Tickets erstellt.</div>
+              </div>
+            </td></tr>
+            :tickets.map((t,i)=>{
+              const pc=PC[t.priority]||PC.Niedrig;
+              const sc=SC[t.status]||SC["Offen"];
+              const assignee=users.find(u=>u.id===t.assigneeId);
+              const slaPlan=SLA_PLANS.find(p=>p.id===t.slaId)||null;
+              const lvlKey=(t.level||"").split(" ")[0];
+              const over=ELAPSED(t.createdAt)>getSLA(t.level,t.slaId)&&t.status!=="Gelöst"&&t.status!=="Geschlossen";
+              return(
+                <tr key={t.id} onClick={()=>onSelect(t)} style={{cursor:"pointer",borderTop:i>0?"1px solid "+C.n100:undefined,background:over?"#fff5f5":C.white,transition:"all .12s",borderLeft:over?"3px solid "+C.redMid:"3px solid transparent"}}
+                  onMouseEnter={e=>e.currentTarget.style.background=over?"#fde8e8":C.n50}
+                  onMouseLeave={e=>e.currentTarget.style.background=over?"#fff6f6":C.white}>
+                  <td style={{padding:"11px 14px"}}>
+                    <span style={{fontSize:10,fontWeight:700,color:C.b500,fontFamily:"monospace",display:"flex",alignItems:"center",gap:4}}>
+                      <Ic n="ticket" s={10} style={{color:C.b400}}/>{t.id}
+                    </span>
+                  </td>
+                  <td style={{padding:"11px 14px"}}>
+                    <div style={{fontSize:13,fontWeight:600,color:C.n900}}>{t.title}</div>
+                    <div style={{fontSize:11,color:C.n400,marginTop:2,display:"flex",alignItems:"center",gap:4}}><Ic n="building" s={10}/>{t.customer}</div>
+                  </td>
+                  <td style={{padding:"11px 14px"}}>
+                    <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:C.n600}}>
+                      <Ic n={CAT_ICONS[t.category]||"dots-circle-horizontal"} s={13} style={{color:C.n400}}/>{t.category}
+                    </div>
+                  </td>
+                  <td style={{padding:"11px 14px"}}><Badge label={t.priority} c={pc.c} bg={pc.bg} bd={pc.bd} icon={PRIO_ICONS[t.priority]} small/></td>
+                  <td style={{padding:"11px 14px",fontSize:11,fontWeight:600,color:C.n600}}>{t.level}</td>
+                  <td style={{padding:"11px 14px"}}>
+                    {assignee
+                      ?<div style={{display:"flex",alignItems:"center",gap:7}}><Avatar name={assignee.name} size={22} bg={C.b500}/><span style={{fontSize:12,color:C.n700}}>{assignee.name}</span></div>
+                      :<div style={{display:"flex",alignItems:"center",gap:5,fontSize:11,color:C.n300,fontStyle:"italic"}}><Ic n="user-off" s={12}/>Nicht zugewiesen</div>}
+                  </td>
+                  <td style={{padding:"11px 14px"}}>
+                    {slaPlan
+                      ?<Badge label={slaPlan.name.replace(" Support","")} c={C.b600} bg={C.b50} bd={C.b200} icon={slaPlan.icon} small/>
+                      :<span style={{fontSize:11,color:C.n300,display:"flex",alignItems:"center",gap:3}}><Ic n="minus" s={11}/>-</span>}
+                  </td>
+                  <td style={{padding:"11px 14px"}}><Badge label={t.status} c={sc.c} bg={sc.bg} icon={STAT_ICONS[t.status]} small/></td>
+                  <td style={{padding:"11px 14px",minWidth:100}}><SLABar createdAt={t.createdAt} level={t.level} status={t.status} slaId={t.slaId}/></td>
+                  <td style={{padding:"11px 14px"}}><Ic n="chevron-right" s={14} style={{color:C.n300}}/></td>
+                </tr>
+              );
+            })
+          }
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+// ── DASHBOARD ────────────────────────────────────────────────────────────────
+function DashboardPage({tickets,users,currentUser,setPage}){
+  const isAdmin=currentUser.role==="Admin";
+  const isAgent=currentUser.role==="Agent";
+  const [,tick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),30000);return()=>clearInterval(t);},[]);
+  const liveUser=users.find(u=>u.id===currentUser.id)||currentUser;
+  const userSla=SLA_PLANS.find(p=>p.id===liveUser.slaId);
+  const active=tickets.filter(t=>t.status!=="Gelöst"&&t.status!=="Geschlossen");
+  const open=active.filter(t=>t.status==="Offen").length;
+  const wip=active.filter(t=>t.status==="In Bearbeitung").length;
+  const esc=active.filter(t=>t.status==="Eskaliert").length;
+  const done=tickets.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen").length;
+  const unassigned=active.filter(t=>!t.assigneeId);
+  const slaBreached=active.filter(t=>ELAPSED(t.createdAt)>getSLA(t.level,t.slaId));
+  const myTickets=isAgent?tickets.filter(t=>t.assigneeId===currentUser.id&&t.status!=="Gelöst"&&t.status!=="Geschlossen"):active;
+  const agentLoad=users.filter(u=>u.role==="Agent"&&u.active).map(u=>({...u,count:active.filter(t=>t.assigneeId===u.id).length})).sort((a,b)=>b.count-a.count);
+  const maxLoad=Math.max(...agentLoad.map(x=>x.count),1);
+  const SC2=({label,val,col,icon,onClick})=>(
+    <div onClick={onClick} style={{background:C.white,border:"1px solid "+(onClick?"":C.border),borderRadius:13,padding:"16px 18px",display:"flex",gap:12,alignItems:"flex-start",cursor:onClick?"pointer":"default",boxShadow:"0 1px 3px rgba(13,26,50,.05)",transition:"all .15s"}}
+      onMouseEnter={e=>onClick&&(e.currentTarget.style.boxShadow="0 4px 16px rgba(37,99,168,.1)")}
+      onMouseLeave={e=>onClick&&(e.currentTarget.style.boxShadow="0 1px 3px rgba(13,26,50,.05)")}>
+      <div style={{width:42,height:42,borderRadius:10,background:col+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={icon} s={18} style={{color:col}}/></div>
+      <div><div style={{fontSize:26,fontWeight:800,color:C.n900,lineHeight:1}}>{val}</div><div style={{fontSize:12,color:C.n500,marginTop:3}}>{label}</div></div>
+    </div>
+  );
+  const AB=({icon,title,msg,col,colBg,colBd,btnLabel,onBtn})=>(
+    <div style={{background:colBg,border:"1px solid "+colBd,borderRadius:12,padding:"12px 16px",marginBottom:12,display:"flex",alignItems:"center",gap:10}}>
+      <div style={{width:32,height:32,borderRadius:8,background:col+"20",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={icon} s={15} style={{color:col}}/></div>
+      <div style={{flex:1}}><span style={{fontSize:13,fontWeight:700,color:col}}>{title}</span>{msg&&<span style={{fontSize:12,color:C.n700,marginLeft:8}}>{msg}</span>}</div>
+      {btnLabel&&<button onClick={onBtn} style={{background:col,color:"#fff",border:"none",borderRadius:7,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{btnLabel}</button>}
+    </div>
+  );
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{marginBottom:22}}>
+        <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="layout-dashboard" s={20} style={{color:C.b500}}/>Dashboard</div>
+        <div style={{fontSize:13,color:C.n500,marginTop:3}}>{new Date().toLocaleDateString("de-CH",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</div>
+      </div>
+      {userSla&&<div style={{background:"linear-gradient(135deg,"+C.b50+","+C.a50+")",border:"1px solid "+C.b200,borderRadius:12,padding:"12px 16px",marginBottom:18,display:"flex",alignItems:"center",gap:10}}><Ic n={userSla.icon} s={16} style={{color:C.b500}}/><div style={{flex:1}}><div style={{fontSize:12,fontWeight:700,color:C.b700}}>Aktives SLA-Abo: {userSla.name}</div><div style={{fontSize:11,color:C.n600}}>1st Level: {userSla.r1} Min &bull; {userSla.hours}</div></div><button onClick={()=>setPage("sla")} style={{background:C.b500,color:"#fff",border:"none",borderRadius:7,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Details</button></div>}
+      {(isAdmin)&&<div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:18}}>
+        <SC2 label="Offen" val={open} col={C.b500} icon="ticket" onClick={()=>setPage("tickets")}/>
+        <SC2 label="In Bearbeitung" val={wip} col={C.amberMid} icon="clock"/>
+        <SC2 label="Eskaliert" val={esc} col={C.redMid} icon="alert-triangle"/>
+        <SC2 label="Gelöst" val={done} col={C.emeraldMid} icon="circle-check"/>
+      </div>}
+      {isAgent&&<div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:18}}>
+        <SC2 label="Offen/Bearb." val={myTickets.filter(t=>t.status==="Offen"||t.status==="In Bearbeitung").length} col={C.b500} icon="ticket"/>
+        <SC2 label="Eskaliert" val={myTickets.filter(t=>t.status==="Eskaliert").length} col={C.redMid} icon="alert-triangle"/>
+        <SC2 label="Gelöst" val={done} col={C.emeraldMid} icon="circle-check"/>
+      </div>}
+      {isAdmin&&slaBreached.length>0&&<div style={{background:"linear-gradient(135deg,#FEF2F2,#FFF0F0)",border:"2px solid "+C.redBd,borderRadius:12,padding:"13px 16px",marginBottom:12,display:"flex",alignItems:"center",gap:12,boxShadow:"0 0 0 3px rgba(239,68,68,.15)"}}>
+        <div style={{width:38,height:38,borderRadius:9,background:C.red,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,animation:"pulse 1.5s infinite"}}><Ic n="alarm" s={18} style={{color:"#fff"}}/></div>
+        <div style={{flex:1}}><div style={{fontSize:14,fontWeight:800,color:C.red}}>SLA-ALARM — {slaBreached.length} Ticket{slaBreached.length>1?"s":""} überfällig!</div><div style={{fontSize:12,color:C.n700,marginTop:2}}>{slaBreached.slice(0,3).map(t=><span key={t.id} style={{marginRight:8,fontWeight:600}}>{t.id} <span style={{color:C.n500,fontWeight:400}}>– {t.title.slice(0,20)}</span></span>)}{slaBreached.length>3&&<span style={{color:C.n500}}>+{slaBreached.length-3} weitere</span>}</div></div>
+        <button onClick={()=>setPage("tickets")} style={{background:C.red,color:"#fff",border:"none",borderRadius:8,padding:"7px 14px",fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>Sofort handeln</button>
+      </div>}
+      {isAdmin&&unassigned.length>0&&<AB icon="user-x" title={unassigned.length+" Ticket(s) nicht zugewiesen"} msg="Bitte umgehend zuweisen." col={C.amber} colBg={C.amberBg} colBd={C.amberBd} btnLabel="Zuweisen" onBtn={()=>setPage("tickets")}/>}
+      {isAdmin&&esc>0&&<AB icon="alert-triangle" title={esc+" Ticket(s) eskaliert"} col={C.red} colBg={C.redBg} colBd={C.redBd} btnLabel="Anzeigen" onBtn={()=>setPage("tickets")}/>}
+      {tickets.length===0?<div style={{textAlign:"center",padding:"60px 0"}}><div style={{width:52,height:52,borderRadius:14,background:C.n100,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 12px"}}><Ic n="inbox" s={26} style={{color:C.n300}}/></div><div style={{fontSize:14,fontWeight:700,color:C.n600}}>Noch keine Tickets</div></div>
+      :isAdmin?(
+        <>
+        <div style={{display:"grid",gridTemplateColumns:"3fr 2fr",gap:18,marginBottom:18}}>
+          <div>
+            <div style={{fontSize:13,fontWeight:700,color:C.n800,marginBottom:10,display:"flex",alignItems:"center",gap:6}}><Ic n="chart-bar" s={14} style={{color:C.b500}}/>Ticketvolumen nach Status</div>
+            <Card style={{padding:"16px 18px"}}>
+              <div style={{display:"flex",alignItems:"flex-end",gap:10,height:90}}>
+                {STATS.map(s=>{
+                  const cnt=tickets.filter(t=>t.status===s).length;
+                  const max=Math.max(...STATS.map(s2=>tickets.filter(t=>t.status===s2).length),1);
+                  const h=Math.max(Math.round((cnt/max)*100),cnt>0?6:2);
+                  const sc3=SC[s]||SC["Offen"];
+                  return(
+                    <div key={s} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:5}}>
+                      <span style={{fontSize:11,fontWeight:700,color:sc3.c}}>{cnt}</span>
+                      <div style={{width:"100%",height:h+"%",background:sc3.c,borderRadius:"4px 4px 0 0",minHeight:4}}/>
+                      <span style={{fontSize:9,color:C.n500,textAlign:"center",lineHeight:1.1}}>{s}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+          <div>
+            <div style={{fontSize:13,fontWeight:700,color:C.n800,marginBottom:10,display:"flex",alignItems:"center",gap:6}}><Ic n="gauge" s={14} style={{color:C.b500}}/>SLA-Erfüllung</div>
+            <Card style={{padding:"16px 18px"}}>
+              {(()=>{
+                const closedT=tickets.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen");
+                const metSLA=closedT.filter(t=>!t.updatedAt||(new Date(t.updatedAt)-new Date(t.createdAt))/60000<=getSLA(t.level,t.slaId)).length;
+                const rate=closedT.length>0?Math.round((metSLA/closedT.length)*100):100;
+                const rc=rate>=90?C.emerald:rate>=70?C.amber:C.red;
+                return(<>
+                  <div style={{display:"flex",alignItems:"center",gap:14}}>
+                    <div style={{position:"relative",width:64,height:64,flexShrink:0}}>
+                      <svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke={C.n200} strokeWidth="8"/><circle cx="32" cy="32" r="26" fill="none" stroke={rc} strokeWidth="8" strokeDasharray={2*Math.PI*26} strokeDashoffset={2*Math.PI*26*(1-rate/100)} strokeLinecap="round" transform="rotate(-90 32 32)"/></svg>
+                      <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:800,color:rc}}>{rate}%</div>
+                    </div>
+                    <div><div style={{fontSize:12,color:C.n700,fontWeight:600}}>{metSLA} von {closedT.length}</div><div style={{fontSize:11,color:C.n500}}>Tickets fristgerecht gelöst</div></div>
+                  </div>
+                </>);
+              })()}
+            </Card>
+          </div>
+        </div>
+        </>
+      ):null}
+      {tickets.length>0&&isAdmin&&(
+        <div style={{display:"grid",gridTemplateColumns:"3fr 2fr",gap:18}}>
+          <div>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+              <div style={{fontSize:14,fontWeight:700,color:C.n800}}>Aktive Tickets</div>
+              <button onClick={()=>setPage("tickets")} style={{fontSize:12,color:C.b500,fontWeight:600,background:"none",border:"none",cursor:"pointer",display:"flex",alignItems:"center",gap:3}}>Alle <Ic n="arrow-right" s={12}/></button>
+            </div>
+            <TicketTable tickets={myTickets.slice(0,7)} users={users} onSelect={()=>{}}/>
+          </div>
+          <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            <div>
+              <div style={{fontSize:13,fontWeight:700,color:C.n800,marginBottom:10}}>Team-Auslastung</div>
+              <Card>{agentLoad.slice(0,8).map((a,i)=>{
+                const lc=a.level==="1st Level"?C.b400:a.level==="2nd Level"?C.a500:C.violetMid;
+                return<div key={a.id} style={{padding:"9px 14px",borderTop:i>0?"1px solid "+C.n100:undefined,display:"flex",alignItems:"center",gap:9}}>
+                  <Avatar name={a.name} size={26} bg={lc}/>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:11,fontWeight:600,color:C.n900,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{a.name}</div>
+                    <div style={{display:"flex",alignItems:"center",gap:5,marginTop:3}}>
+                      <div style={{flex:1,height:4,background:C.n100,borderRadius:4,overflow:"hidden"}}><div style={{width:Math.round((a.count/maxLoad)*100)+"%",height:"100%",background:a.count>=3?C.redMid:a.count>=2?C.amberMid:C.a500,borderRadius:4}}/></div>
+                      <span style={{fontSize:10,fontWeight:700,color:a.count>=3?C.red:a.count>=2?C.amber:C.n600,minWidth:12,textAlign:"right"}}>{a.count}</span>
+                    </div>
+                  </div>
+                </div>;
+              })}</Card>
+            </div>
+          </div>
+        </div>
+      )}
+      {tickets.length>0&&!isAdmin&&(
+        <div>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+            <div style={{fontSize:14,fontWeight:700,color:C.n800}}>Meine Tickets</div>
+            <button onClick={()=>setPage("mytickets")} style={{fontSize:12,color:C.b500,fontWeight:600,background:"none",border:"none",cursor:"pointer",display:"flex",alignItems:"center",gap:3}}>Alle <Ic n="arrow-right" s={12}/></button>
+          </div>
+          <TicketTable tickets={myTickets.slice(0,6)} users={users} onSelect={()=>{}}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TicketsPage({tickets,setTickets,users,currentUser}){
+  const isAdmin=currentUser.role==="Admin";
+  const isDisp=false; // Dispatcher role removed
+  const isAgent=currentUser.role==="Agent";
+  const [search,setSearch]=useState("");
+  const [fStatus,setFStatus]=useState("Alle");
+  const [fPrio,setFPrio]=useState("Alle");
+  const [fLevel,setFLevel]=useState("Alle");
+  const [showModal,setShowModal]=useState(false);
+  const [selected,setSelected]=useState(null);
+  const [editTicket,setEditTicket]=useState(null);
+  const [,tick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),30000);return()=>clearInterval(t);},[]);
+  const visible=isAgent?tickets.filter(t=>t.assigneeId===currentUser.id):tickets;
+  const filtered=visible.filter(t=>{
+    const ms=fStatus==="Alle"||t.status===fStatus;
+    const mp=fPrio==="Alle"||t.priority===fPrio;
+    const ml=fLevel==="Alle"||t.level===fLevel;
+    const mq=!search||(t.title+(t.customer||"")+(t.id||"")).toLowerCase().includes(search.toLowerCase());
+    return ms&&mp&&ml&&mq;
+  });
+  const handleSave=(form,slaPlan)=>{
+    if(editTicket){setTickets(ts=>ts.map(t=>t.id===editTicket.id?{...t,...form}:t));}
+    else{const id="TKT-"+String(_tc++).padStart(3,"0");const now=NOW();setTickets(ts=>[{id,...form,status:"Neu",createdAt:now,updatedAt:now,creatorId:currentUser.id,creatorName:currentUser.name,slaId:currentUser.slaId||null,comments:[],history:[{ts:now,user:currentUser.name,action:"Ticket erstellt"}]},...ts]);}
+    setShowModal(false);setEditTicket(null);
+  };
+  const handleUpdate=(id,status,assigneeId)=>{
+    setTickets(ts=>ts.map(t=>t.id===id?addHistory({...t,status,assigneeId},currentUser,"Status: "+status+(assigneeId?" · Zugewiesen":"")):t));
+    setSelected(s=>s?{...s,status,assigneeId}:null);
+  };
+  const Chip=({label,active,onClick,icon})=>(
+    <button onClick={onClick} style={{padding:"4px 11px",borderRadius:20,border:"1.5px solid "+(active?C.b500:C.border),background:active?C.b500:C.white,color:active?"#fff":C.n500,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+      {icon&&<Ic n={icon} s={10}/>}{label}
+    </button>
+  );
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"28px 32px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,letterSpacing:"-0.4px",display:"flex",alignItems:"center",gap:9}}>
+            <Ic n="ticket" s={20} style={{color:C.b500}}/>{isAgent?"Meine Tickets":"Alle Tickets"}
+          </div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3,display:"flex",alignItems:"center",gap:5}}><Ic n="list" s={12}/>{filtered.length} Ticket{filtered.length!==1?"s":""}</div>
+        </div>
+        <button onClick={()=>{setEditTicket(null);setShowModal(true);}} style={{display:"flex",alignItems:"center",gap:7,padding:"10px 18px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 14px rgba(37,99,168,.25)"}}>
+          <Ic n="plus" s={15}/>Neues Ticket
+        </button>
+      </div>
+      <Card style={{padding:"12px 16px",marginBottom:16}}>
+        <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center"}}>
+          <div style={{position:"relative",flex:"1 1 150px",minWidth:130}}>
+            <Ic n="search" s={13} style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:C.n400}}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Ticket suchen..." style={{width:"100%",padding:"7px 10px 7px 30px",borderRadius:8,border:"1.5px solid "+C.border,fontSize:12,outline:"none",boxSizing:"border-box",color:C.n900,fontFamily:"inherit"}}/>
+          </div>
+          <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{["Alle",...STATS].map(s=><Chip key={s} label={s} active={fStatus===s} onClick={()=>setFStatus(s)} icon={s!=="Alle"?STAT_ICONS[s]:undefined}/>)}</div>
+          <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{["Alle",...PRIOS].map(p=><Chip key={p} label={p} active={fPrio===p} onClick={()=>setFPrio(p)} icon={p!=="Alle"?PRIO_ICONS[p]:undefined}/>)}</div>
+          {!isAgent&&<div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{["Alle",...LVLS].map(l=><Chip key={l} label={l} active={fLevel===l} onClick={()=>setFLevel(l)}/>)}</div>}
+        </div>
+      </Card>
+      <TicketTable tickets={filtered} users={users} onSelect={setSelected}/>
+      {showModal&&<TicketModal onClose={()=>{setShowModal(false);setEditTicket(null);}} onSave={handleSave} users={users} editTicket={editTicket} currentUser={currentUser} isDispatcher={true}/>}
+      {selected&&<TicketDetail ticket={selected} onClose={()=>setSelected(null)} onUpdate={handleUpdate} users={users} canAssign={true} canChangeStatus={isAdmin||isAgent} currentUser={currentUser} setTickets={setTickets}/>}
+    </div>
+  );
+}
+
+// ── SLA PAGE ─────────────────────────────────────────────────────────────────
+function SLAPage({currentUser,users,setUsers}){
+  const [subscribing,setSubscribing]=useState(null);
+  const [form,setForm]=useState({company:"",contact:"",email:"",phone:"",street:"",city:"",note:""});
+  const [submitted,setSubmitted]=useState(null);
+  const [errors,setErrors]=useState({});
+  const liveUser=users.find(u=>u.id===currentUser.id)||currentUser;
+  const userSla=SLA_PLANS.find(p=>p.id===liveUser.slaId);
+  const chk=v=><span style={{display:"inline-flex",width:20,height:20,borderRadius:"50%",background:v?C.emeraldBg:C.n100,border:"1px solid "+(v?C.emeraldBd:C.n200),alignItems:"center",justifyContent:"center"}}><Ic n={v?"check":"minus"} s={11} style={{color:v?C.emerald:C.n300}}/></span>;
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const handleSubscribe=plan=>{setForm({company:currentUser.company||"",contact:currentUser.name,email:currentUser.email,phone:"",street:"",city:"",note:""});setSubscribing(plan);setSubmitted(null);setErrors({});};
+  const handleSubmit=()=>{
+    const e={};
+    if(!form.company.trim())e.company="Pflichtfeld";
+    if(!form.contact.trim())e.contact="Pflichtfeld";
+    if(!form.email.trim())e.email="Pflichtfeld";
+    else if(!/\S+@\S+\.\S+/.test(form.email))e.email="Ungültige E-Mail";
+    if(Object.keys(e).length>0){setErrors(e);return;}
+    setErrors({});
+    setUsers(us=>us.map(u=>u.id===currentUser.id?{...u,slaId:subscribing.id,company:form.company}:u));
+    setSubmitted(subscribing);setSubscribing(null);
+  };
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{marginBottom:22}}>
+        <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="shield-check" s={20} style={{color:C.b500}}/>SLA & Support-Abos</div>
+        <div style={{fontSize:13,color:C.n500,marginTop:3}}>Wählen Sie das passende Abo für Ihr Unternehmen</div>
+      </div>
+      {submitted&&<div style={{background:C.emeraldBg,border:"1px solid "+C.emeraldBd,borderRadius:12,padding:"14px 18px",marginBottom:20,display:"flex",alignItems:"center",gap:10}}><Ic n="circle-check" s={20} style={{color:C.emerald}}/><div><div style={{fontSize:13,fontWeight:700,color:C.emerald}}>Anmeldung erfolgreich!</div><div style={{fontSize:12,color:C.n700}}>Abo {submitted.name} ist aktiv.</div></div></div>}
+      {userSla&&!submitted&&<div style={{background:"linear-gradient(135deg,"+C.b50+","+C.a50+")",border:"1px solid "+C.b200,borderRadius:12,padding:"13px 18px",marginBottom:20,display:"flex",alignItems:"center",gap:10}}><Ic n={userSla.icon} s={18} style={{color:C.b500}}/><div><div style={{fontSize:13,fontWeight:700,color:C.b600}}>Aktives Abo: {userSla.name}</div><div style={{fontSize:11,color:C.n600,marginTop:1}}>1st Level: {userSla.r1} Min &bull; {userSla.hours}</div></div></div>}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:16,marginBottom:24}}>
+        {SLA_PLANS.map((a,i)=>{
+          const isActive=liveUser.slaId===a.id;
+          return(
+            <div key={a.id} style={{background:C.white,border:"2px solid "+(isActive?a.col:i===1?C.a400:C.border),borderRadius:16,overflow:"hidden",transform:i===1?"translateY(-4px)":"none",boxShadow:i===1?"0 8px 32px rgba(15,138,112,.12)":"none",position:"relative"}}>
+              {isActive&&<div style={{position:"absolute",top:10,right:10,background:a.col,color:"#fff",fontSize:9,fontWeight:700,padding:"2px 8px",borderRadius:20}}>AKTIV</div>}
+              <div style={{padding:"20px 22px",background:"linear-gradient(135deg,"+a.col+","+a.col+"cc)"}}>
+                <div style={{fontSize:10,color:"rgba(255,255,255,.65)",fontWeight:700,letterSpacing:"0.8px",marginBottom:4}}>{["BASIS","EMPFOHLEN","PREMIUM"][i]}</div>
+                <div style={{fontSize:15,fontWeight:800,color:"#fff",marginBottom:6}}>{a.name}</div>
+                <div style={{fontSize:22,fontWeight:800,color:"#fff"}}>CHF {a.price}.-<span style={{fontSize:11,color:"rgba(255,255,255,.6)"}}> /Mt.</span></div>
+              </div>
+              <div style={{padding:"16px 20px"}}>
+                {[["1st Level",a.r1,C.b600],["2nd Level",a.r2,C.amberMid],["3rd Level",a.r3,C.red]].map(([k,v,col])=>(
+                  <div key={k} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+C.n100}}>
+                    <span style={{fontSize:12,color:C.n700}}>{k}</span><span style={{fontSize:13,fontWeight:800,color:col}}>{v} Min</span>
+                  </div>
+                ))}
+                <div style={{marginTop:12,display:"grid",gap:8}}>
+                  {[["Supportzeiten",a.hours,true],["Onsite Support",a.onsite,false],["Monatl. Report",a.report,false],["Pikett 24/7",a.pikett,false]].map(([label,val,isText])=>(
+                    <div key={label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:12}}>
+                      <span style={{color:C.n700}}>{label}</span>
+                      {isText?<span style={{fontWeight:600,color:C.n900,fontSize:11}}>{val}</span>:chk(val)}
+                    </div>
+                  ))}
+                </div>
+                <button onClick={()=>handleSubscribe(a)} style={{marginTop:14,width:"100%",padding:"9px",borderRadius:9,border:"none",background:isActive?"rgba(0,0,0,.06)":"linear-gradient(135deg,"+a.col+","+a.col+"dd)",color:isActive?C.n600:"#fff",fontSize:13,fontWeight:700,cursor:isActive?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+                  <Ic n={isActive?"circle-check":"credit-card"} s={13}/>{isActive?"Aktives Abo":"Jetzt abonnieren"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <Card style={{padding:"20px 24px",marginBottom:16}}>
+        <div style={{fontSize:14,fontWeight:700,color:C.n900,marginBottom:14,display:"flex",alignItems:"center",gap:8}}><Ic n="table" s={15} style={{color:C.b500}}/>Eskalations-Matrix</div>
+        <table style={{width:"100%",borderCollapse:"collapse"}}>
+          <thead><tr style={{background:C.n50}}>{["Level","SLA","Zuständig","Rotation","Eskaliert zu"].map(h=><th key={h} style={{fontSize:10,fontWeight:700,color:C.n500,padding:"8px 12px",textAlign:"left",borderBottom:"1px solid "+C.n200}}>{h.toUpperCase()}</th>)}</tr></thead>
+          <tbody>{[{level:"1st Level",sla:"15 Min",role:"Junior Technician",rot:"Alle 2 Monate",esc:"2nd Level",col:C.b600},{level:"2nd Level",sla:"30 Min",role:"Junior Professional",rot:"Alle 2 Monate",esc:"3rd Level",col:C.amberMid},{level:"3rd Level",sla:"60 Min",role:"Senior Specialist",rot:"On-Site Rotation",esc:"On-Site",col:C.red}].map((r,i)=>(
+            <tr key={r.level} style={{borderTop:i>0?"1px solid "+C.n100:undefined}}>
+              <td style={{padding:"10px 12px",fontWeight:700,color:r.col,fontSize:13}}>{r.level}</td>
+              <td style={{padding:"10px 12px"}}><Badge label={r.sla} c={r.col} bg={[C.b100,C.amberBg,C.redBg][i]} small/></td>
+              <td style={{padding:"10px 12px",fontSize:12,color:C.n700}}>{r.role}</td>
+              <td style={{padding:"10px 12px",fontSize:12,color:C.n700}}>{r.rot}</td>
+              <td style={{padding:"10px 12px",fontSize:12,fontWeight:700,color:r.col}}>{r.esc}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </Card>
+      {subscribing&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setSubscribing(null)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"28px",width:"min(540px,96vw)",maxHeight:"92vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+              <div style={{fontSize:17,fontWeight:800,color:C.n900}}>Abo abschliessen</div>
+              <button onClick={()=>setSubscribing(null)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{background:"linear-gradient(135deg,"+subscribing.col+","+subscribing.col+"cc)",borderRadius:12,padding:"14px 18px",marginBottom:20,display:"flex",alignItems:"center",gap:12}}>
+              <Ic n={subscribing.icon} s={22} style={{color:"rgba(255,255,255,.8)"}}/><div><div style={{fontSize:15,fontWeight:800,color:"#fff"}}>{subscribing.name}</div><div style={{fontSize:12,color:"rgba(255,255,255,.8)"}}>CHF {subscribing.price}.- /Mt. &bull; 1st Level: {subscribing.r1} Min</div></div>
+            </div>
+            <div style={{display:"grid",gap:13}}>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                <div><label style={lbl}><Ic n="building" s={11}/>FIRMENNAME <span style={{color:C.red}}>*</span></label><input style={{...inp,borderColor:errors.company?C.red:C.border}} value={form.company} onChange={e=>{setForm(f=>({...f,company:e.target.value}));setErrors(er=>({...er,company:""}));}} placeholder="Muster AG"/>{errors.company&&<div style={{fontSize:11,color:C.red,marginTop:3}}>{errors.company}</div>}</div>
+                <div><label style={lbl}><Ic n="user" s={11}/>KONTAKTPERSON <span style={{color:C.red}}>*</span></label><input style={{...inp,borderColor:errors.contact?C.red:C.border}} value={form.contact} onChange={e=>{setForm(f=>({...f,contact:e.target.value}));setErrors(er=>({...er,contact:""}));}} placeholder="Max Muster"/>{errors.contact&&<div style={{fontSize:11,color:C.red,marginTop:3}}>{errors.contact}</div>}</div>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                <div><label style={lbl}><Ic n="mail" s={11}/>E-MAIL <span style={{color:C.red}}>*</span></label><input style={{...inp,borderColor:errors.email?C.red:C.border}} value={form.email} onChange={e=>{setForm(f=>({...f,email:e.target.value}));setErrors(er=>({...er,email:""}));}} placeholder="max@firma.ch"/>{errors.email&&<div style={{fontSize:11,color:C.red,marginTop:3}}>{errors.email}</div>}</div>
+                <div><label style={lbl}><Ic n="phone" s={11}/>TELEFON</label><input style={inp} value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))} placeholder="+41 44 000 00 00"/></div>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"2fr 1fr",gap:12}}>
+                <div><label style={lbl}><Ic n="map-pin" s={11}/>STRASSE</label><input style={inp} value={form.street} onChange={e=>setForm(f=>({...f,street:e.target.value}))} placeholder="Musterstrasse 1"/></div>
+                <div><label style={lbl}><Ic n="map" s={11}/>ORT</label><input style={inp} value={form.city} onChange={e=>setForm(f=>({...f,city:e.target.value}))} placeholder="8000 Zürich"/></div>
+              </div>
+              <div><label style={lbl}><Ic n="note" s={11}/>BEMERKUNGEN</label><textarea style={{...inp,resize:"vertical",minHeight:60}} value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="Besondere Anforderungen..."/></div>
+              <div style={{background:C.n50,border:"1px solid "+C.n200,borderRadius:9,padding:"10px 14px",fontSize:11,color:C.n600}}>Mit dem Absenden stimmen Sie den Leximona AGB zu. Monatliches Abo, jederzeit kündbar. Alle Preise exkl. MwSt.</div>
+              <div style={{display:"flex",gap:10}}>
+                <button onClick={()=>setSubscribing(null)} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}>Abbrechen</button>
+                <button onClick={handleSubmit} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Abo abschliessen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserProfileModal({user,onClose,tickets,users}){
+  const [tab,setTab]=useState("assigned");
+  const assignedAll=tickets.filter(t=>t.assigneeId===user.id);
+  const assigned=assignedAll.filter(t=>t.status!=="Gelöst"&&t.status!=="Geschlossen");
+  const assignedClosed=assignedAll.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen");
+  const created=tickets.filter(t=>t.creatorId===user.id);
+  const display=tab==="assigned"?assigned:tab==="closed"?assignedClosed:created;
+  const roleC={Admin:C.violetMid,Agent:C.b500,Kunde:C.a500};
+  const roleBg={Admin:C.violetBg,Agent:C.b100,Kunde:C.a100};
+  const roleBd={Admin:C.violetBd,Agent:C.b200,Kunde:C.a200};
+  const userSla=SLA_PLANS.find(p=>p.id===user.slaId);
+  const openT=display.filter(t=>t.status==="Offen").length;
+  const wipT=display.filter(t=>t.status==="In Bearbeitung").length;
+  const escT=display.filter(t=>t.status==="Eskaliert").length;
+  const doneT=display.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen").length;
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:400,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,width:"min(780px,96vw)",maxHeight:"88vh",display:"flex",flexDirection:"column",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+        <div style={{background:"linear-gradient(135deg,"+C.b800+","+C.b700+")",borderRadius:"18px 18px 0 0",padding:"24px 28px 20px"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+            <div style={{display:"flex",alignItems:"center",gap:16}}>
+              <div style={{width:56,height:56,borderRadius:"50%",background:roleC[user.role]||C.b500,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:700,color:"#fff",border:"3px solid rgba(255,255,255,.2)"}}>
+                {INITIALS(user.name)}
+              </div>
+              <div>
+                <div style={{fontSize:18,fontWeight:800,color:"#fff",marginBottom:4}}>{user.name}</div>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                  <Badge label={user.role} c={roleBg[user.role]||C.b100} bg="rgba(255,255,255,.15)" bd="rgba(255,255,255,.25)" icon={user.role==="Admin"?"crown":"user"} small/>
+                  <Badge label={user.level} c={C.b200} bg="rgba(255,255,255,.1)" bd="rgba(255,255,255,.2)" small/>
+                  <Badge label={user.dept} c={C.b200} bg="rgba(255,255,255,.1)" bd="rgba(255,255,255,.2)" small/>
+                </div>
+              </div>
+            </div>
+            <button onClick={onClose} style={{background:"rgba(255,255,255,.12)",border:"none",borderRadius:"50%",width:34,height:34,cursor:"pointer",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+              <Ic n="x" s={16}/>
+            </button>
+          </div>
+        </div>
+        <div style={{display:"flex",gap:0,borderBottom:"1px solid "+C.border}}>
+          {[
+            {icon:"mail",   label:user.email},
+            {icon:"building",label:user.company||"Leximona IT Solution"},
+            {icon:"shield-check",label:userSla?userSla.name:"Kein SLA-Abo"},
+            {icon:"toggle-right",label:user.active?"Aktiv":"Inaktiv",col:user.active?C.emerald:C.n500},
+          ].map((m,i)=>(
+            <div key={i} style={{flex:1,padding:"12px 16px",display:"flex",alignItems:"center",gap:8,borderRight:i<3?"1px solid "+C.border:"none",background:C.n50}}>
+              <Ic n={m.icon} s={14} style={{color:m.col||C.n400,flexShrink:0}}/>
+              <span style={{fontSize:12,color:m.col||C.n700,fontWeight:i===3?700:400,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.label}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{display:"flex",gap:0,borderBottom:"1px solid "+C.border,background:C.white}}>
+          {[
+            {id:"assigned",icon:"user-check",  label:"Zugewiesen (aktiv)",   count:assigned.length},
+            {id:"closed",  icon:"circle-x",    label:"Abgeschlossen",         count:assignedClosed.length},
+            {id:"created", icon:"pencil-plus", label:"Erstellte Tickets",     count:created.length},
+          ].map(t=>(
+            <button key={t.id} onClick={()=>setTab(t.id)} style={{flex:1,padding:"13px 20px",border:"none",borderBottom:`3px solid ${tab===t.id?C.b500:"transparent"}`,background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13,fontWeight:tab===t.id?700:400,color:tab===t.id?C.b500:C.n500,transition:"all .15s"}}>
+              <Ic n={t.icon} s={15}/>{t.label}
+              <span style={{background:tab===t.id?C.b100:C.n100,color:tab===t.id?C.b600:C.n500,fontSize:11,fontWeight:700,padding:"1px 7px",borderRadius:12}}>{t.count}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:0,borderBottom:"1px solid "+C.border}}>
+          {[["Offen",openT,C.b500],["In Bearbeitung",wipT,C.amberMid],["Eskaliert",escT,C.redMid],["Gelöst",doneT,C.emeraldMid]].map(([l,v,col])=>(
+            <div key={l} style={{padding:"10px 16px",textAlign:"center",borderRight:l!=="Gelöst"?"1px solid "+C.border:"none"}}>
+              <div style={{fontSize:22,fontWeight:800,color:col}}>{v}</div>
+              <div style={{fontSize:10,color:C.n500,marginTop:1}}>{l}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{flex:1,overflowY:"auto"}}>
+          {display.length===0?(
+            <div style={{padding:"48px 0",textAlign:"center"}}>
+              <div style={{width:48,height:48,borderRadius:14,background:C.n100,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 12px"}}>
+                <Ic n="inbox" s={24} style={{color:C.n300}}/>
+              </div>
+              <div style={{fontSize:13,fontWeight:600,color:C.n500}}>{tab==="assigned"?"Keine aktiven zugewiesenen Tickets":tab==="closed"?"Keine abgeschlossenen Tickets":"Keine erstellten Tickets"}</div>
+            </div>
+          ):(
+            <table style={{width:"100%",borderCollapse:"collapse"}}>
+              <thead>
+                <tr style={{background:C.n50}}>
+                  {[["ticket","ID"],["text-size","Titel / Kunde"],["flag","Priorität"],["layers-difference","Level"],["toggle-right","Status"],["clock","SLA"]].map(([ic,h])=>(
+                    <th key={h} style={{padding:"9px 14px",textAlign:"left",borderBottom:"1px solid "+C.n200}}>
+                      <div style={{display:"flex",alignItems:"center",gap:4,fontSize:10,fontWeight:700,color:C.n500,letterSpacing:"0.7px"}}>
+                        <Ic n={ic} s={10}/>{h.toUpperCase()}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {display.map((t,i)=>{
+                  const pc=PC[t.priority]||PC.Niedrig;
+                  const sc=SC[t.status]||SC["Offen"];
+                  const lvlKey=(t.level||"").split(" ")[0];
+                  const over=ELAPSED(t.createdAt)>getSLA(t.level,t.slaId)&&t.status!=="Gelöst"&&t.status!=="Geschlossen";
+                  return(
+                    <tr key={t.id} style={{borderTop:i>0?"1px solid "+C.n100:undefined,background:over?"#fff6f6":C.white}}>
+                      <td style={{padding:"10px 14px",fontSize:10,fontWeight:700,color:C.b500,fontFamily:"monospace"}}>
+                        <div style={{display:"flex",alignItems:"center",gap:4}}><Ic n="ticket" s={10} style={{color:C.b400}}/>{t.id}</div>
+                      </td>
+                      <td style={{padding:"10px 14px"}}>
+                        <div style={{fontSize:13,fontWeight:600,color:C.n900}}>{t.title}</div>
+                        <div style={{fontSize:11,color:C.n400,marginTop:2,display:"flex",alignItems:"center",gap:4}}><Ic n="building" s={10}/>{t.customer}</div>
+                      </td>
+                      <td style={{padding:"10px 14px"}}><Badge label={t.priority} c={pc.c} bg={pc.bg} bd={pc.bd} icon={PRIO_ICONS[t.priority]} small/></td>
+                      <td style={{padding:"10px 14px",fontSize:11,fontWeight:600,color:C.n600}}>{t.level}</td>
+                      <td style={{padding:"10px 14px"}}><Badge label={t.status} c={sc.c} bg={sc.bg} icon={STAT_ICONS[t.status]} small/></td>
+                      <td style={{padding:"10px 14px",minWidth:100}}><SLABar createdAt={t.createdAt} level={t.level} status={t.status} slaId={t.slaId}/></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div style={{padding:"14px 24px",borderTop:"1px solid "+C.border,background:C.n50,borderRadius:"0 0 18px 18px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <span style={{fontSize:12,color:C.n500,display:"flex",alignItems:"center",gap:5}}><Ic n="list" s={12}/>{display.length} Ticket{display.length!==1?"s":""} angezeigt</span>
+          </div>
+          <button onClick={onClose} style={{padding:"8px 20px",borderRadius:8,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}><Ic n="x" s={14}/>Schliessen</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── USERS PAGE ───────────────────────────────────────────────────────────────
+function UsersPage({users,setUsers,tickets}){
+  const [showModal,setShowModal]=useState(false);
+  const [editUser,setEditUser]=useState(null);
+  const [showCreds,setShowCreds]=useState(false);
+  const [viewUser,setViewUser]=useState(null);
+  const initF={name:"",email:"",pw:"",role:"Agent",level:"1st Level",dept:"User & Applikation",active:true,company:"Leximona IT Solution",isCustomer:false,title:""};
+  const [form,setForm]=useState(initF);
+  let _uid=users.reduce((m,u)=>Math.max(m,u.id),0);
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  const openForm=u=>{setEditUser(u||null);setForm(u?{name:u.name,email:u.email,pw:"",role:u.role,level:u.level,dept:u.dept,active:u.active,company:u.company||"",isCustomer:u.isCustomer||false,title:u.title||""}:initF);setShowModal(true);};
+  const save=()=>{
+    if(!form.name||!form.email)return;
+    if(editUser)setUsers(us=>us.map(u=>u.id===editUser.id?{...u,...form,pw:form.pw||u.pw}:u));
+    else setUsers(us=>[...us,{id:++_uid,...form,slaId:null,isCustomer:form.role==="Kunde"}]);
+    setShowModal(false);
+  };
+  const toggle=id=>setUsers(us=>us.map(u=>u.id===id?{...u,active:!u.active}:u));
+  const roleC={Admin:C.violetMid,Agent:C.b500,Kunde:C.a500};
+  const roleBg={Admin:C.violetBg,Agent:C.b100,Kunde:C.a100};
+  const roleBd={Admin:C.violetBd,Agent:C.b200,Kunde:C.a200};
+  const roleIcons={Admin:"crown",Agent:"user",Kunde:"building"};
+  const grouped={Management:users.filter(u=>u.level==="Management"&&!u.isCustomer),"1st Level":users.filter(u=>u.level==="1st Level"),"2nd Level":users.filter(u=>u.level==="2nd Level"),"3rd Level":users.filter(u=>u.level==="3rd Level"),"Externe Kunden":users.filter(u=>u.isCustomer)};
+  const TRow=({u,i})=>{
+    const userSla=SLA_PLANS.find(p=>p.id===u.slaId);
+    return(
+      <tr style={{borderTop:i>0?"1px solid "+C.n100:undefined}}>
+        <td style={{padding:"10px 12px"}}><div style={{display:"flex",alignItems:"center",gap:9}}><Avatar name={u.name} size={28} bg={u.active?(roleC[u.role]||C.b500):C.n300}/><div><div style={{fontSize:13,fontWeight:600,color:u.active?C.n900:C.n400}}>{u.name}</div>{u.title&&<div style={{fontSize:10,color:C.n500}}>{u.title}</div>}</div></div></td>
+        <td style={{padding:"10px 12px",fontSize:12,color:C.n600}}>{u.email}</td>
+        <td style={{padding:"10px 12px"}}><Badge label={u.role} c={roleC[u.role]} bg={roleBg[u.role]} bd={roleBd[u.role]} icon={roleIcons[u.role]} small/></td>
+        <td style={{padding:"10px 12px",fontSize:12,color:C.n600}}>{u.dept}</td>
+        <td style={{padding:"10px 12px"}}>{userSla?<Badge label={userSla.name.replace(" Support","")} c={C.b600} bg={C.b50} bd={C.b200} icon={userSla.icon} small/>:<span style={{fontSize:11,color:C.n300}}>–</span>}</td>
+        <td style={{padding:"10px 12px"}}><Badge label={u.active?"Aktiv":"Inaktiv"} c={u.active?C.emerald:C.n500} bg={u.active?C.emeraldBg:C.n100} bd={u.active?C.emeraldBd:C.n200} icon={u.active?"circle-check":"circle-x"} small/></td>
+        <td style={{padding:"10px 12px"}}><div style={{display:"flex",gap:5}}>
+          <button onClick={()=>setViewUser(u)} style={{background:C.b50,border:"1px solid "+C.b200,borderRadius:7,padding:"4px 9px",cursor:"pointer",color:C.b600,fontSize:11,fontWeight:600,display:"flex",alignItems:"center",gap:3}}><Ic n="user" s={11}/>Profil</button>
+          <button onClick={()=>openForm(u)} style={{background:C.n50,border:"1px solid "+C.border,borderRadius:7,padding:"4px 9px",cursor:"pointer",color:C.n700,fontSize:11,fontWeight:600,display:"flex",alignItems:"center",gap:3}}><Ic n="edit" s={11}/>Bearb.</button>
+          <button onClick={()=>toggle(u.id)} style={{background:u.active?C.redBg:C.emeraldBg,border:"1px solid "+(u.active?C.redBd:C.emeraldBd),borderRadius:7,padding:"4px 9px",cursor:"pointer",color:u.active?C.red:C.emerald,fontSize:11,fontWeight:600,display:"flex",alignItems:"center",gap:3}}>
+            <Ic n={u.active?"user-x":"user-check"} s={11}/>{u.active?"Deaktiv.":"Aktivieren"}
+          </button>
+        </div></td>
+      </tr>
+    );
+  };
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:22}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="users" s={20} style={{color:C.b500}}/>Benutzerverwaltung</div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3}}>{users.length} Mitarbeitende &bull; {users.filter(u=>u.active).length} aktiv</div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={()=>setShowCreds(true)} style={{display:"flex",alignItems:"center",gap:6,padding:"9px 14px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}><Ic n="key" s={14}/>Zugangsdaten</button>
+          <button onClick={()=>openForm(null)} style={{display:"flex",alignItems:"center",gap:6,padding:"9px 16px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}><Ic n="user-plus" s={14}/>Hinzufügen</button>
+        </div>
+      </div>
+      <div style={{display:"grid",gap:18}}>
+        {Object.entries(grouped).filter(([,us])=>us.length>0).map(([grp,us])=>(
+          <div key={grp}>
+            <div style={{fontSize:10,fontWeight:700,color:C.n500,letterSpacing:"0.8px",marginBottom:9,display:"flex",alignItems:"center",gap:5}}>
+              <Ic n={grp==="Externe Kunden"?"building":grp==="Management"?"briefcase":"user-check"} s={10}/>{grp.toUpperCase()} <span style={{fontWeight:400,color:C.n400}}>{us.length}</span>
+            </div>
+            <Card>
+              <table style={{width:"100%",borderCollapse:"collapse"}}>
+                <thead><tr style={{background:C.b900}}>{["Name","E-Mail","Rolle","Abteilung","SLA-Abo","Status",""].map(h=><th key={h} style={{fontSize:9.5,fontWeight:700,color:C.b200,padding:"9px 12px",textAlign:"left"}}>{h.toUpperCase()}</th>)}</tr></thead>
+                <tbody>{us.map((u,i)=><TRow key={u.id} u={u} i={i}/>)}</tbody>
+              </table>
+            </Card>
+          </div>
+        ))}
+      </div>
+      {showCreds&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setShowCreds(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"28px",width:"min(620px,96vw)",maxHeight:"88vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+              <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n="key" s={18} style={{color:C.b500}}/>Zugangsdaten</div>
+              <button onClick={()=>setShowCreds(false)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:9,padding:"9px 13px",marginBottom:14,display:"flex",alignItems:"center",gap:7}}><Ic n="lock" s={13} style={{color:C.red}}/><span style={{fontSize:12,color:C.red,fontWeight:600}}>Vertraulich – nur für Administratoren</span></div>
+            <table style={{width:"100%",borderCollapse:"collapse"}}>
+              <thead><tr style={{background:C.b900}}>{["Name","E-Mail","Passwort","Rolle","Level"].map(h=><th key={h} style={{fontSize:9.5,fontWeight:700,color:C.b200,padding:"9px 12px",textAlign:"left"}}>{h.toUpperCase()}</th>)}</tr></thead>
+              <tbody>{users.map((u,i)=>(
+                <tr key={u.id} style={{borderTop:i>0?"1px solid "+C.n100:undefined,background:i%2===0?C.white:C.n50}}>
+                  <td style={{padding:"9px 12px"}}><div style={{display:"flex",alignItems:"center",gap:7}}><Avatar name={u.name} size={24} bg={roleC[u.role]||C.b500}/><span style={{fontSize:12,fontWeight:600}}>{u.name}</span></div></td>
+                  <td style={{padding:"9px 12px",fontSize:11,color:C.n700,fontFamily:"monospace"}}>{u.email}</td>
+                  <td style={{padding:"9px 12px"}}><span style={{fontFamily:"monospace",fontSize:12,background:C.b50,border:"1px solid "+C.b200,borderRadius:6,padding:"1px 7px",color:C.b700,fontWeight:700}}>{u.pw}</span></td>
+                  <td style={{padding:"9px 12px"}}><Badge label={u.role} c={roleC[u.role]} bg={roleBg[u.role]} bd={roleBd[u.role]} small/></td>
+                  <td style={{padding:"9px 12px",fontSize:12,color:C.n600}}>{u.level}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {showModal&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setShowModal(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"26px",width:"min(460px,96vw)",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+              <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n={editUser?"user-edit":"user-plus"} s={18} style={{color:C.b500}}/>{editUser?"Benutzer bearbeiten":"Neuer Benutzer"}</div>
+              <button onClick={()=>setShowModal(false)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{display:"grid",gap:12}}>
+              <div><label style={lbl}><Ic n="user" s={11}/>NAME *</label><input style={inp} value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Vorname Nachname"/></div>
+              <div><label style={lbl}><Ic n="mail" s={11}/>E-MAIL *</label><input style={inp} value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))} placeholder="name@leximona.ch"/></div>
+              <div><label style={lbl}><Ic n="building" s={11}/>FIRMA</label><input style={inp} value={form.company} onChange={e=>setForm(f=>({...f,company:e.target.value}))} placeholder="Leximona IT Solution"/></div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}}>
+                <div><label style={lbl}><Ic n="shield" s={11}/>ROLLE</label><select style={inp} value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value,level:e.target.value==="Kunde"?"Extern":f.level,isCustomer:e.target.value==="Kunde"}))}><option>Admin</option><option>Agent</option><option>Kunde</option></select></div>
+                <div><label style={lbl}><Ic n="layers-difference" s={11}/>LEVEL</label><select style={inp} value={form.level} onChange={e=>setForm(f=>({...f,level:e.target.value}))}><option>Management</option>{LVLS.map(l=><option key={l}>{l}</option>)}<option>Extern</option></select></div>
+              </div>
+              <div><label style={lbl}><Ic n="briefcase" s={11}/>ABTEILUNG</label><input style={inp} value={form.dept} onChange={e=>setForm(f=>({...f,dept:e.target.value}))} placeholder="z.B. Netzwerk"/></div>
+              <div><label style={lbl}><Ic n="lock" s={11}/>{editUser?"NEUES PASSWORT (leer = unverändert)":"PASSWORT *"}</label><input style={inp} type="password" value={form.pw} onChange={e=>setForm(f=>({...f,pw:e.target.value}))} placeholder="........"/></div>
+              <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer"}}><input type="checkbox" checked={form.active} onChange={e=>setForm(f=>({...f,active:e.target.checked}))} style={{width:15,height:15,accentColor:C.b500}}/><span style={{fontSize:13,color:C.n700}}>Benutzer aktiv</span></label>
+              <div style={{display:"flex",gap:9,marginTop:2}}>
+                <button onClick={()=>setShowModal(false)} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}>Abbrechen</button>
+                <button onClick={save} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Speichern</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {viewUser&&<UserProfileModal user={viewUser} onClose={()=>setViewUser(null)} tickets={tickets} users={users}/>}
+    </div>
+  );
+}
+
+const KB_SEED=[
+  {id:1,cat:"Hardware",icon:"cpu",title:"Drucker reagiert nicht",text:"1. Drucker neu starten. 2. USB/Netzwerkkabel prüfen. 3. Druckerwarteschlange leeren (Systemsteuerung → Geräte). 4. Treiber neu installieren falls nötig."},
+  {id:2,cat:"Software",icon:"apps",title:"Outlook startet nicht",text:"1. Windows neu starten. 2. Outlook im abgesicherten Modus starten (Win+R → outlook /safe). 3. Add-Ins deaktivieren. 4. Profil neu erstellen falls Problem bestehen bleibt."},
+  {id:3,cat:"Netzwerk",icon:"network",title:"VPN Verbindung schlägt fehl",text:"1. Internetverbindung prüfen. 2. VPN-Client neu starten. 3. Anmeldedaten erneut eingeben. 4. Bei Fortbestehen 2nd Level kontaktieren."},
+  {id:4,cat:"Cloud",icon:"cloud",title:"OneDrive synchronisiert nicht",text:"1. OneDrive-Symbol in Taskleiste prüfen. 2. Synchronisation pausieren und fortsetzen. 3. Bei Speicherplatzproblemen alte Dateien archivieren."},
+  {id:5,cat:"Sicherheit",icon:"lock",title:"Passwort vergessen / Account gesperrt",text:"1st Level kann das Passwort im Active Directory zurücksetzen. Identität des Benutzers vorab telefonisch verifizieren."},
+  {id:6,cat:"Hardware",icon:"cpu",title:"Laptop lädt nicht",text:"1. Netzteil und Kabel auf Beschädigung prüfen. 2. Anderen Steckdose/Netzteil testen. 3. Akku-Status in BIOS prüfen. 4. Bei Hardwaredefekt Ersatzgerät bereitstellen."},
+];
+const KB_CATS=["Hardware","Software","Netzwerk","Cloud","Sicherheit","Sonstiges"];
+const KB_CAT_ICONS={"Hardware":"cpu","Software":"apps","Netzwerk":"network","Cloud":"cloud","Sicherheit":"lock","Sonstiges":"dots-circle-horizontal"};
+
+function KnowledgeBasePage({articles,setArticles,currentUser}){
+  const [search,setSearch]=useState("");
+  const [openId,setOpenId]=useState(null);
+  const [showModal,setShowModal]=useState(false);
+  const [editArt,setEditArt]=useState(null);
+  const [form,setForm]=useState({title:"",cat:KB_CATS[0],text:""});
+  const cats=["Alle",...new Set(articles.map(a=>a.cat))];
+  const [filterCat,setFilterCat]=useState("Alle");
+  const filtered=articles.filter(a=>(filterCat==="Alle"||a.cat===filterCat)&&(!search||a.title.toLowerCase().includes(search.toLowerCase())));
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  const openNew=()=>{setEditArt(null);setForm({title:"",cat:KB_CATS[0],text:""});setShowModal(true);};
+  const openEdit=(a)=>{setEditArt(a);setForm({title:a.title,cat:a.cat,text:a.text});setShowModal(true);};
+  const save=()=>{
+    if(!form.title.trim()||!form.text.trim())return;
+    if(editArt){
+      setArticles(as=>as.map(a=>a.id===editArt.id?{...a,...form,icon:KB_CAT_ICONS[form.cat]}:a));
+    }else{
+      const newId=Math.max(0,...articles.map(a=>a.id))+1;
+      setArticles(as=>[{id:newId,...form,icon:KB_CAT_ICONS[form.cat],author:currentUser.name},...as]);
+    }
+    setShowModal(false);
+  };
+  const remove=(id)=>{setArticles(as=>as.filter(a=>a.id!==id));};
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="book" s={20} style={{color:C.b500}}/>Wissensdatenbank</div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3}}>FAQ, Anleitungen und Problemlösungen — von allen bearbeitbar</div>
+        </div>
+        <button onClick={openNew} style={{display:"flex",alignItems:"center",gap:6,padding:"9px 16px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}><Ic n="plus" s={14}/>Artikel hinzufügen</button>
+      </div>
+      <Card style={{padding:"12px 16px",marginBottom:16}}>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+          <div style={{position:"relative",flex:"1 1 160px",minWidth:140}}>
+            <Ic n="search" s={13} style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:C.n400}}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Artikel suchen..." style={{width:"100%",padding:"7px 10px 7px 30px",borderRadius:8,border:"1.5px solid "+C.border,fontSize:12,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}/>
+          </div>
+          <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+            {cats.map(c=><button key={c} onClick={()=>setFilterCat(c)} style={{padding:"4px 11px",borderRadius:20,border:"1.5px solid "+(filterCat===c?C.b500:C.border),background:filterCat===c?C.b500:C.white,color:filterCat===c?"#fff":C.n500,fontSize:11,fontWeight:700,cursor:"pointer"}}>{c}</button>)}
+          </div>
+        </div>
+      </Card>
+      <div style={{display:"grid",gap:10}}>
+        {filtered.map(a=>(
+          <Card key={a.id} style={{padding:0}}>
+            <div style={{display:"flex",alignItems:"center"}}>
+              <button onClick={()=>setOpenId(openId===a.id?null:a.id)} style={{flex:1,padding:"14px 18px",border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                <div style={{width:34,height:34,borderRadius:9,background:C.b50,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={a.icon} s={16} style={{color:C.b500}}/></div>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:700,color:C.n900}}>{a.title}</div>
+                  <div style={{fontSize:11,color:C.n500,marginTop:1}}>{a.cat}{a.author?" · von "+a.author:""}</div>
+                </div>
+                <Ic n={openId===a.id?"chevron-up":"chevron-down"} s={14} style={{color:C.n400}}/>
+              </button>
+              <div style={{display:"flex",gap:5,paddingRight:14}}>
+                <button onClick={()=>openEdit(a)} style={{background:C.n50,border:"1px solid "+C.border,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.n600,display:"flex"}}><Ic n="edit" s={12}/></button>
+                <button onClick={()=>remove(a.id)} style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.red,display:"flex"}}><Ic n="x" s={12}/></button>
+              </div>
+            </div>
+            {openId===a.id&&<div style={{padding:"0 18px 16px 64px",fontSize:12.5,color:C.n700,lineHeight:1.6,whiteSpace:"pre-line"}}>{a.text}</div>}
+          </Card>
+        ))}
+        {filtered.length===0&&<Card><div style={{padding:40,textAlign:"center",color:C.n400,fontSize:13}}>Keine Artikel gefunden.</div></Card>}
+      </div>
+      {showModal&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setShowModal(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"26px",width:"min(500px,96vw)",maxHeight:"88vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+              <div style={{fontSize:16,fontWeight:800,color:C.n900}}>{editArt?"Artikel bearbeiten":"Neuer Artikel"}</div>
+              <button onClick={()=>setShowModal(false)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{display:"grid",gap:12}}>
+              <div><label style={lbl}><Ic n="text-size" s={11}/>TITEL *</label><input style={inp} value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} placeholder="z.B. Drucker reagiert nicht"/></div>
+              <div><label style={lbl}><Ic n="category" s={11}/>KATEGORIE</label><select style={inp} value={form.cat} onChange={e=>setForm(f=>({...f,cat:e.target.value}))}>{KB_CATS.map(c=><option key={c}>{c}</option>)}</select></div>
+              <div><label style={lbl}><Ic n="note" s={11}/>LÖSUNGSTEXT *</label><textarea style={{...inp,resize:"vertical",minHeight:120}} value={form.text} onChange={e=>setForm(f=>({...f,text:e.target.value}))} placeholder="Schritt-für-Schritt-Anleitung..."/></div>
+              <div style={{display:"flex",gap:10}}>
+                <button onClick={()=>setShowModal(false)} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}>Abbrechen</button>
+                <button onClick={save} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Speichern</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReportsPage({tickets,users,currentUser,notes,setNotes}){
+  const [period,setPeriod]=useState("30");
+  const [showModal,setShowModal]=useState(false);
+  const [editNote,setEditNote]=useState(null);
+  const [form,setForm]=useState({title:"",text:""});
+  const days=Number(period);
+  const cutoff=Date.now()-days*86400000;
+  const inRange=tickets.filter(t=>new Date(t.createdAt).getTime()>=cutoff);
+  const closedInRange=inRange.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen");
+  const avgResolveMin=closedInRange.length>0?Math.round(closedInRange.reduce((s,t)=>s+(t.updatedAt?(new Date(t.updatedAt)-new Date(t.createdAt))/60000:0),0)/closedInRange.length):0;
+  const metSLA=closedInRange.filter(t=>!t.updatedAt||(new Date(t.updatedAt)-new Date(t.createdAt))/60000<=getSLA(t.level,t.slaId)).length;
+  const slaRate=closedInRange.length>0?Math.round((metSLA/closedInRange.length)*100):100;
+  const agentStats=users.filter(u=>u.role==="Agent"&&u.active).map(u=>({...u,total:inRange.filter(t=>t.assigneeId===u.id).length,closed:inRange.filter(t=>t.assigneeId===u.id&&(t.status==="Gelöst"||t.status==="Geschlossen")).length})).sort((a,b)=>b.total-a.total);
+  const exportCSV=()=>{
+    const NL=String.fromCharCode(10);
+    const rows=[["ID","Titel","Kunde","Kategorie","Priorität","Level","Status","Erstellt","Zugewiesen"]];
+    inRange.forEach(t=>{const a=users.find(u=>u.id===t.assigneeId);rows.push([t.id,t.title,t.customer,t.category,t.priority,t.level,t.status,FMT(t.createdAt),a?a.name:""]);});
+    const csv=rows.map(r=>r.map(c=>'"'+String(c||"").replace(/"/g,'""')+'"').join(",")).join(NL);
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="leximona_report_"+period+"d.csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  const openNew=()=>{setEditNote(null);setForm({title:"",text:""});setShowModal(true);};
+  const openEdit=(n)=>{setEditNote(n);setForm({title:n.title,text:n.text});setShowModal(true);};
+  const saveNote=()=>{
+    if(!form.title.trim()||!form.text.trim())return;
+    if(editNote){
+      setNotes(ns=>ns.map(n=>n.id===editNote.id?{...n,...form}:n));
+    }else{
+      const newId=Math.max(0,...notes.map(n=>n.id))+1;
+      setNotes(ns=>[{id:newId,...form,author:currentUser.name,ts:NOW()},...ns]);
+    }
+    setShowModal(false);
+  };
+  const removeNote=(id)=>{setNotes(ns=>ns.filter(n=>n.id!==id));};
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="chart-bar" s={20} style={{color:C.b500}}/>Berichte & Analysen</div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3}}>Ticketvolumen, Bearbeitungszeiten und SLA-Erfüllung</div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <select value={period} onChange={e=>setPeriod(e.target.value)} style={{padding:"8px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:12,fontWeight:600,background:C.white,outline:"none"}}>
+            <option value="7">Letzte 7 Tage</option><option value="30">Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option><option value="365">Letztes Jahr</option>
+          </select>
+          <button onClick={exportCSV} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}><Ic n="download" s={13}/>CSV Export</button>
+        </div>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:20}}>
+        {[{l:"Ticketvolumen",v:inRange.length,c:C.b500,ic:"ticket"},{l:"Gelöst",v:closedInRange.length,c:C.emeraldMid,ic:"circle-check"},{l:"Ø Bearbeitungszeit",v:avgResolveMin+"m",c:C.amberMid,ic:"clock"},{l:"SLA-Erfüllung",v:slaRate+"%",c:slaRate>=90?C.emerald:slaRate>=70?C.amber:C.red,ic:"gauge"}].map(s=>(
+          <div key={s.l} style={{background:C.white,border:"1px solid "+C.border,borderRadius:13,padding:"16px 18px",display:"flex",gap:12,boxShadow:"0 1px 3px rgba(13,26,50,.05)"}}>
+            <div style={{width:40,height:40,borderRadius:10,background:s.c+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={s.ic} s={18} style={{color:s.c}}/></div>
+            <div><div style={{fontSize:22,fontWeight:800,color:C.n900,lineHeight:1}}>{s.v}</div><div style={{fontSize:11,color:C.n500,marginTop:3}}>{s.l}</div></div>
+          </div>
+        ))}
+      </div>
+      <div style={{fontSize:13,fontWeight:700,color:C.n800,marginBottom:10}}>Techniker-Auslastung</div>
+      <Card style={{marginBottom:24}}>
+        <table style={{width:"100%",borderCollapse:"collapse"}}>
+          <thead><tr style={{background:C.n50}}>{["Mitarbeiter","Level","Tickets gesamt","Gelöst","Quote"].map(h=><th key={h} style={{padding:"9px 14px",textAlign:"left",fontSize:10,fontWeight:700,color:C.n500,borderBottom:"1px solid "+C.n200}}>{h.toUpperCase()}</th>)}</tr></thead>
+          <tbody>{agentStats.slice(0,10).map((a,i)=>{
+            const q=a.total>0?Math.round((a.closed/a.total)*100):0;
+            return(<tr key={a.id} style={{borderTop:i>0?"1px solid "+C.n100:undefined}}>
+              <td style={{padding:"10px 14px"}}><div style={{display:"flex",alignItems:"center",gap:9}}><Avatar name={a.name} size={26} bg={C.b500}/><span style={{fontSize:12,fontWeight:600}}>{a.name}</span></div></td>
+              <td style={{padding:"10px 14px",fontSize:12,color:C.n600}}>{a.level}</td>
+              <td style={{padding:"10px 14px",fontSize:13,fontWeight:700,color:C.n900}}>{a.total}</td>
+              <td style={{padding:"10px 14px",fontSize:13,fontWeight:700,color:C.emerald}}>{a.closed}</td>
+              <td style={{padding:"10px 14px"}}>
+                <div style={{display:"flex",alignItems:"center",gap:7}}>
+                  <div style={{width:60,height:5,background:C.n100,borderRadius:4,overflow:"hidden"}}><div style={{width:q+"%",height:"100%",background:q>=80?C.emerald:q>=50?C.amber:C.red,borderRadius:4}}/></div>
+                  <span style={{fontSize:11,fontWeight:700,color:C.n700}}>{q}%</span>
+                </div>
+              </td>
+            </tr>);
+          })}</tbody>
+        </table>
+      </Card>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+        <div style={{fontSize:13,fontWeight:700,color:C.n800,display:"flex",alignItems:"center",gap:6}}><Ic n="note" s={14} style={{color:C.b500}}/>Eigene Berichte & Notizen</div>
+        <button onClick={openNew} style={{display:"flex",alignItems:"center",gap:6,padding:"7px 14px",borderRadius:8,border:"none",background:C.b500,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}><Ic n="plus" s={13}/>Bericht verfassen</button>
+      </div>
+      <div style={{display:"grid",gap:10}}>
+        {notes.length===0&&<Card><div style={{padding:30,textAlign:"center",color:C.n400,fontSize:13}}>Noch keine Berichte verfasst. Jeder Benutzer kann hier eigene Notizen hinzufügen.</div></Card>}
+        {notes.map(n=>(
+          <Card key={n.id} style={{padding:"14px 18px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
+              <div>
+                <div style={{fontSize:13,fontWeight:700,color:C.n900}}>{n.title}</div>
+                <div style={{fontSize:11,color:C.n500,marginTop:2}}>{n.author} &bull; {FMT(n.ts)}</div>
+              </div>
+              <div style={{display:"flex",gap:5}}>
+                <button onClick={()=>openEdit(n)} style={{background:C.n50,border:"1px solid "+C.border,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.n600,display:"flex"}}><Ic n="edit" s={12}/></button>
+                <button onClick={()=>removeNote(n.id)} style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.red,display:"flex"}}><Ic n="x" s={12}/></button>
+              </div>
+            </div>
+            <div style={{fontSize:12.5,color:C.n700,lineHeight:1.6,whiteSpace:"pre-line"}}>{n.text}</div>
+          </Card>
+        ))}
+      </div>
+      {showModal&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setShowModal(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"26px",width:"min(500px,96vw)",maxHeight:"88vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+              <div style={{fontSize:16,fontWeight:800,color:C.n900}}>{editNote?"Bericht bearbeiten":"Neuer Bericht"}</div>
+              <button onClick={()=>setShowModal(false)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{display:"grid",gap:12}}>
+              <div><label style={lbl}><Ic n="text-size" s={11}/>TITEL *</label><input style={inp} value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} placeholder="z.B. Wocheneinsatz Support-Team"/></div>
+              <div><label style={lbl}><Ic n="note" s={11}/>INHALT *</label><textarea style={{...inp,resize:"vertical",minHeight:140}} value={form.text} onChange={e=>setForm(f=>({...f,text:e.target.value}))} placeholder="Bericht verfassen..."/></div>
+              <div style={{display:"flex",gap:10}}>
+                <button onClick={()=>setShowModal(false)} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}>Abbrechen</button>
+                <button onClick={saveNote} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Speichern</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsPage({currentUser,users,tickets}){
+  const userSla=SLA_PLANS.find(p=>p.id===currentUser.slaId);
+  const [openPanel,setOpenPanel]=useState(null);
+  const [notifEmail,setNotifEmail]=useState(true);
+  const [notifEsc,setNotifEsc]=useState(true);
+  const [pwOld,setPwOld]=useState("");
+  const [pwNew,setPwNew]=useState("");
+  const [pwConfirm,setPwConfirm]=useState("");
+  const [pwMsg,setPwMsg]=useState("");
+  const [lastExport,setLastExport]=useState(null);
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+
+  const items=[
+    {id:"org",icon:"building",t:"Organisation",d:"Leximona IT Solution AG",s:"Schwerzenbach, Zürich"},
+    {id:"notif",icon:"bell",t:"Benachrichtigungen",d:notifEmail?"E-Mail-Alarme aktiv":"E-Mail-Alarme deaktiviert",s:"SLA-Überschreitung und Eskalation"},
+    {id:"sec",icon:"shield-lock",t:"Sicherheit",d:"Passwort ändern",s:"Alle Sessions aktiv gesichert"},
+    {id:"export",icon:"database",t:"Daten & Export",d:"CSV-Export aller Tickets",s:lastExport?"Letzter Export: "+lastExport:"Letzter Export: –"},
+  ];
+
+  const doExport=()=>{
+    const NL=String.fromCharCode(10);
+    const rows=[["ID","Titel","Kunde","Kategorie","Priorität","Level","Status","Erstellt","Zugewiesen"]];
+    (tickets||[]).forEach(t=>{const a=users.find(u=>u.id===t.assigneeId);rows.push([t.id,t.title,t.customer,t.category,t.priority,t.level,t.status,FMT(t.createdAt),a?a.name:""]);});
+    const csv=rows.map(r=>r.map(c=>'"'+String(c||"").replace(/"/g,'""')+'"').join(",")).join(NL);
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="leximona_alle_tickets.csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setLastExport(FMT(NOW()));
+  };
+
+  const savePassword=()=>{
+    if(!pwOld||!pwNew||!pwConfirm){setPwMsg("Bitte alle Felder ausfüllen.");return;}
+    if(pwOld!==currentUser.pw){setPwMsg("Aktuelles Passwort ist falsch.");return;}
+    if(pwNew.length<6){setPwMsg("Neues Passwort muss mind. 6 Zeichen haben.");return;}
+    if(pwNew!==pwConfirm){setPwMsg("Passwörter stimmen nicht überein.");return;}
+    currentUser.pw=pwNew;
+    setPwMsg("Passwort erfolgreich geändert.");
+    setPwOld("");setPwNew("");setPwConfirm("");
+  };
+
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"28px 32px",background:C.bg}}>
+      <div style={{fontSize:20,fontWeight:800,color:C.n900,marginBottom:24,letterSpacing:"-0.4px",display:"flex",alignItems:"center",gap:9}}><Ic n="settings" s={20} style={{color:C.b500}}/>Einstellungen</div>
+      <div style={{display:"grid",gap:12,maxWidth:580}}>
+        {items.map(s=>(
+          <Card key={s.id} style={{padding:"16px 20px",display:"flex",alignItems:"center",gap:14,cursor:"pointer"}} onClick={()=>setOpenPanel(s.id)}>
+            <div style={{width:44,height:44,borderRadius:12,background:C.b50,border:"1px solid "+C.b200,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={s.icon} s={20} style={{color:C.b500}}/></div>
+            <div style={{flex:1}}>
+              <div style={{fontSize:13,fontWeight:700,color:C.n900}}>{s.t}</div>
+              <div style={{fontSize:12,color:C.n700,marginTop:2}}>{s.d}</div>
+              <div style={{fontSize:11,color:C.n500,marginTop:1}}>{s.s}</div>
+            </div>
+            <Ic n="chevron-right" s={16} style={{color:C.n300}}/>
+          </Card>
+        ))}
+        <div style={{background:"linear-gradient(135deg,"+C.b800+","+C.b700+")",borderRadius:14,padding:"18px 22px",display:"flex",gap:14,alignItems:"center"}}>
+          <Avatar name={currentUser.name} size={42} bg={C.b500}/>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:700,color:"#fff"}}>{currentUser.name}</div>
+            <div style={{fontSize:12,color:C.b300,marginTop:2,display:"flex",alignItems:"center",gap:5}}><Ic n="mail" s={11}/>{currentUser.email}</div>
+            <div style={{fontSize:11,color:C.b400,fontWeight:700,marginTop:3,display:"flex",alignItems:"center",gap:5}}><Ic n={currentUser.role==="Admin"?"crown":"user"} s={11}/>{currentUser.role} &bull; {currentUser.level}</div>
+          </div>
+          {userSla&&(
+            <div style={{textAlign:"right",background:"rgba(255,255,255,.08)",borderRadius:10,padding:"8px 12px"}}>
+              <div style={{fontSize:9,color:C.b300,fontWeight:600,marginBottom:2,display:"flex",alignItems:"center",gap:3}}><Ic n="shield-check" s={9}/>SLA-ABO</div>
+              <div style={{fontSize:12,fontWeight:700,color:C.b200}}>{userSla.name.replace(" Support","")}</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {openPanel&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setOpenPanel(null)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"26px",width:"min(460px,96vw)",maxHeight:"88vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            {openPanel==="org"&&(<>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+                <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n="building" s={18} style={{color:C.b500}}/>Organisation</div>
+                <button onClick={()=>setOpenPanel(null)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+              </div>
+              <div style={{display:"grid",gap:10}}>
+                {[["Firma","Leximona IT Solution AG"],["Standort","Schwerzenbach, Zürich"],["Mitarbeitende",users.length+" Personen"],["Aktive Tickets",(tickets||[]).filter(t=>t.status!=="Gelöst"&&t.status!=="Geschlossen").length]].map(([k,v])=>(
+                  <div key={k} style={{display:"flex",justifyContent:"space-between",padding:"10px 13px",background:C.n50,borderRadius:9,border:"1px solid "+C.n200}}>
+                    <span style={{fontSize:12,color:C.n600,fontWeight:600}}>{k}</span><span style={{fontSize:12,color:C.n900,fontWeight:700}}>{v}</span>
+                  </div>
+                ))}
+              </div>
+            </>)}
+
+            {openPanel==="notif"&&(<>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+                <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n="bell" s={18} style={{color:C.b500}}/>Benachrichtigungen</div>
+                <button onClick={()=>setOpenPanel(null)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+              </div>
+              <div style={{display:"grid",gap:12}}>
+                {[["E-Mail bei SLA-Überschreitung",notifEmail,setNotifEmail],["E-Mail bei Eskalation",notifEsc,setNotifEsc]].map(([label,val,setter])=>(
+                  <div key={label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 14px",background:C.n50,borderRadius:9,border:"1px solid "+C.n200}}>
+                    <span style={{fontSize:13,color:C.n800,fontWeight:600}}>{label}</span>
+                    <button onClick={()=>setter(v=>!v)} style={{width:42,height:24,borderRadius:12,border:"none",background:val?C.b500:C.n300,position:"relative",cursor:"pointer",transition:"background .2s"}}>
+                      <div style={{position:"absolute",top:2,left:val?20:2,width:20,height:20,borderRadius:"50%",background:"#fff",transition:"left .2s",boxShadow:"0 1px 3px rgba(0,0,0,.3)"}}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>)}
+
+            {openPanel==="sec"&&(<>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+                <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n="shield-lock" s={18} style={{color:C.b500}}/>Passwort ändern</div>
+                <button onClick={()=>{setOpenPanel(null);setPwMsg("");}} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+              </div>
+              {pwMsg&&<div style={{padding:"10px 13px",borderRadius:9,marginBottom:14,fontSize:12,fontWeight:600,background:pwMsg.includes("erfolgreich")?C.emeraldBg:C.redBg,color:pwMsg.includes("erfolgreich")?C.emerald:C.red,border:"1px solid "+(pwMsg.includes("erfolgreich")?C.emeraldBd:C.redBd)}}>{pwMsg}</div>}
+              <div style={{display:"grid",gap:12}}>
+                <div><label style={lbl}><Ic n="lock" s={11}/>AKTUELLES PASSWORT</label><input type="password" style={inp} value={pwOld} onChange={e=>setPwOld(e.target.value)} placeholder="........"/></div>
+                <div><label style={lbl}><Ic n="lock" s={11}/>NEUES PASSWORT</label><input type="password" style={inp} value={pwNew} onChange={e=>setPwNew(e.target.value)} placeholder="........"/></div>
+                <div><label style={lbl}><Ic n="lock" s={11}/>PASSWORT BESTÄTIGEN</label><input type="password" style={inp} value={pwConfirm} onChange={e=>setPwConfirm(e.target.value)} placeholder="........"/></div>
+                <button onClick={savePassword} style={{padding:"10px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Passwort speichern</button>
+              </div>
+            </>)}
+
+            {openPanel==="export"&&(<>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+                <div style={{fontSize:16,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:8}}><Ic n="database" s={18} style={{color:C.b500}}/>Daten & Export</div>
+                <button onClick={()=>setOpenPanel(null)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+              </div>
+              <div style={{fontSize:12,color:C.n600,marginBottom:16,lineHeight:1.5}}>Exportieren Sie alle {(tickets||[]).length} Tickets als CSV-Datei (Excel-kompatibel).</div>
+              <button onClick={doExport} style={{width:"100%",padding:"11px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}><Ic n="download" s={15}/>Alle Tickets exportieren</button>
+              {lastExport&&<div style={{marginTop:12,fontSize:11,color:C.n500,textAlign:"center"}}>Letzter Export: {lastExport}</div>}
+            </>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── ZUGEWIESEN AN MICH ────────────────────────────────────────────────────────
+function AssignedPage({tickets,setTickets,users,currentUser}){
+  const isAdmin=currentUser.role==="Admin";
+  const assigned=tickets.filter(t=>t.assigneeId===currentUser.id&&t.status!=="Geschlossen");
+  const [selected,setSelected]=useState(null);
+  const [fStatus,setFStatus]=useState("Alle");
+  const [,tick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),30000);return()=>clearInterval(t);},[]);
+  const handleUpdate=(id,status,assigneeId)=>{setTickets(ts=>ts.map(t=>t.id===id?addHistory({...t,status,assigneeId},currentUser,"Status: "+status+(assigneeId?" · Zugewiesen":"")):t));setSelected(s=>s?{...s,status,assigneeId}:null);};
+  const filtered=assigned.filter(t=>fStatus==="Alle"||t.status===fStatus);
+  const slaBreached=assigned.filter(t=>ELAPSED(t.createdAt)>getSLA(t.level,t.slaId));
+  const Chip=({label,active,onClick,icon})=><button onClick={onClick} style={{padding:"4px 10px",borderRadius:20,border:"1.5px solid "+(active?C.b500:C.border),background:active?C.b500:C.white,color:active?"#fff":C.n500,fontSize:11,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:3}}>{icon&&<Ic n={icon} s={10}/>}{label}</button>;
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{marginBottom:20}}>
+        <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="user-check" s={20} style={{color:C.b500}}/>Zugewiesen an mich</div>
+        <div style={{fontSize:13,color:C.n500,marginTop:3}}>{currentUser.name} &bull; {assigned.length} aktive Ticket{assigned.length!==1?"s":""}</div>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:18}}>
+        {[{l:"Offen",v:assigned.filter(t=>t.status==="Offen").length,c:C.b500,ic:"circle"},{l:"In Bearbeitung",v:assigned.filter(t=>t.status==="In Bearbeitung").length,c:C.amberMid,ic:"clock"},{l:"Eskaliert",v:assigned.filter(t=>t.status==="Eskaliert").length,c:C.redMid,ic:"alert-triangle"},{l:"Gelöst",v:assigned.filter(t=>t.status==="Gelöst").length,c:C.emeraldMid,ic:"circle-check"}].map(s=>(
+          <div key={s.l} onClick={()=>setFStatus(s.l)} style={{background:C.white,border:"1px solid "+(fStatus===s.l?s.c:C.border),borderRadius:13,padding:"14px 16px",display:"flex",gap:11,alignItems:"flex-start",cursor:"pointer",transition:"all .15s"}}>
+            <div style={{width:38,height:38,borderRadius:9,background:s.c+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={s.ic} s={17} style={{color:s.c}}/></div>
+            <div><div style={{fontSize:24,fontWeight:800,color:C.n900,lineHeight:1}}>{s.v}</div><div style={{fontSize:11,color:C.n500,marginTop:3}}>{s.l}</div></div>
+          </div>
+        ))}
+      </div>
+      {slaBreached.length>0&&<div style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:12,padding:"11px 16px",marginBottom:14,display:"flex",alignItems:"center",gap:10}}><Ic n="alarm" s={15} style={{color:C.red,flexShrink:0}}/><div style={{flex:1}}><span style={{fontSize:13,fontWeight:700,color:C.red}}>SLA-Überschreitung</span><span style={{fontSize:12,color:C.n700,marginLeft:8}}>Sofort bearbeiten: {slaBreached.map(t=>t.id).join(", ")}</span></div></div>}
+      <div style={{display:"flex",gap:6,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
+        {["Alle","Offen","In Bearbeitung","Eskaliert","Gelöst"].map(s=><Chip key={s} label={s} active={fStatus===s} onClick={()=>setFStatus(s)} icon={s!=="Alle"?STAT_ICONS[s]:undefined}/>)}
+        {fStatus!=="Alle"&&<button onClick={()=>setFStatus("Alle")} style={{marginLeft:"auto",fontSize:11,color:C.b500,fontWeight:600,background:"none",border:"none",cursor:"pointer",display:"flex",alignItems:"center",gap:3}}><Ic n="x" s={10}/>Filter</button>}
+      </div>
+      {filtered.length===0?<Card><div style={{padding:"48px",textAlign:"center"}}><div style={{width:48,height:48,borderRadius:12,background:C.n100,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 12px"}}><Ic n="user-check" s={24} style={{color:C.n300}}/></div><div style={{fontSize:13,fontWeight:700,color:C.n600}}>{assigned.length===0?"Keine Tickets zugewiesen":"Keine Tickets in dieser Ansicht"}</div></div></Card>
+      :<TicketTable tickets={filtered} users={users} onSelect={setSelected}/>}
+      <div style={{marginTop:10,display:"flex",justifyContent:"flex-end"}}><span style={{fontSize:11,color:C.n500}}>{filtered.length} von {assigned.length} Tickets</span></div>
+      {selected&&<TicketDetail ticket={selected} onClose={()=>setSelected(null)} onUpdate={handleUpdate} users={users} canAssign={true} canChangeStatus={true} currentUser={currentUser} setTickets={setTickets}/>}
+    </div>
+  );
+}
+
+function MyTicketsPage({tickets,setTickets,users,currentUser}){
+  const myTickets=tickets.filter(t=>t.creatorId===currentUser.id||t.assigneeId===currentUser.id);
+  const activeMyTickets=myTickets.filter(t=>t.status!=="Geschlossen");
+  const [selected,setSelected]=useState(null);
+  const [showModal,setShowModal]=useState(false);
+  const [fStatus,setFStatus]=useState("Alle");
+  const [showClosed,setShowClosed]=useState(false);
+  const [,tick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),30000);return()=>clearInterval(t);},[]);
+
+  const handleSave=(form)=>{
+    const id="TKT-"+String(_tc++).padStart(3,"0");
+    const now2=NOW();setTickets(ts=>[{id,...form,status:"Neu",createdAt:now2,updatedAt:now2,creatorId:currentUser.id,creatorName:currentUser.name,slaId:currentUser.slaId||null,comments:[],history:[{ts:now2,user:currentUser.name,action:"Ticket erstellt"}]},...ts]);
+    setShowModal(false);
+  };
+  const handleUpdate=(id,status,assigneeId)=>{
+    setTickets(ts=>ts.map(t=>t.id===id?addHistory({...t,status,assigneeId},currentUser,"Status: "+status+(assigneeId?" · Zugewiesen":"")):t));
+    setSelected(s=>s?{...s,status,assigneeId}:null);
+  };
+
+  const open=activeMyTickets.filter(t=>t.status==="Offen").length;
+  const wip=activeMyTickets.filter(t=>t.status==="In Bearbeitung").length;
+  const esc=activeMyTickets.filter(t=>t.status==="Eskaliert").length;
+  const done=myTickets.filter(t=>t.status==="Gelöst"||t.status==="Geschlossen").length;
+  const slaBreached=activeMyTickets.filter(t=>{const k=(t.level||"").split(" ")[0];return ELAPSED(t.createdAt)>getSLA(t.level,t.slaId)&&t.status!=="Gelöst"&&t.status!=="Geschlossen";});
+
+  const baseTickets=showClosed?myTickets:activeMyTickets;
+  const filtered=baseTickets.filter(t=>fStatus==="Alle"||t.status===fStatus);
+
+  const Chip=({label,active,onClick,icon})=>(
+    <button onClick={onClick} style={{padding:"4px 11px",borderRadius:20,border:"1.5px solid "+(active?C.b500:C.border),background:active?C.b500:C.white,color:active?"#fff":C.n500,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+      {icon&&<Ic n={icon} s={10}/>}{label}
+    </button>
+  );
+
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"28px 32px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:22}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,letterSpacing:"-0.4px",display:"flex",alignItems:"center",gap:9}}>
+            <Ic n="clipboard-list" s={20} style={{color:C.b500}}/>Meine Tickets
+          </div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3}}>{currentUser.name} &bull; {currentUser.dept} &bull; {currentUser.level}</div>
+        </div>
+        <button onClick={()=>setShowModal(true)} style={{display:"flex",alignItems:"center",gap:7,padding:"10px 18px",borderRadius:9,border:"none",background:"linear-gradient(135deg,"+C.b500+","+C.b600+")",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 14px rgba(37,99,168,.25)"}}>
+          <Ic n="plus" s={15}/>Neues Ticket
+        </button>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:20}}>
+        {[{label:"Offen",val:open,col:C.b500,icon:"circle"},{label:"In Bearbeitung",val:wip,col:C.amberMid,icon:"clock"},{label:"Eskaliert",val:esc,col:C.redMid,icon:"alert-triangle"},{label:"Gelöst",val:done,col:C.emeraldMid,icon:"circle-check"}].map(s=>(
+          <div key={s.label} onClick={()=>setFStatus(s.label)} style={{background:C.white,border:"1px solid "+(fStatus===s.label?s.col:C.border),borderRadius:14,padding:"16px 18px",display:"flex",gap:12,alignItems:"flex-start",cursor:"pointer",transition:"all .15s"}}
+            onMouseEnter={e=>e.currentTarget.style.boxShadow="0 4px 16px rgba(37,99,168,.1)"}
+            onMouseLeave={e=>e.currentTarget.style.boxShadow="none"}>
+            <div style={{width:40,height:40,borderRadius:10,background:s.col+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+              <Ic n={s.icon} s={18} style={{color:s.col}}/>
+            </div>
+            <div>
+              <div style={{fontSize:24,fontWeight:800,color:C.n900,lineHeight:1}}>{s.val}</div>
+              <div style={{fontSize:11,color:C.n500,marginTop:3}}>{s.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {slaBreached.length>0&&(
+        <div style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:12,padding:"12px 18px",marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
+          <Ic n="alarm" s={16} style={{color:C.red,flexShrink:0}}/>
+          <div style={{flex:1}}><span style={{fontSize:13,fontWeight:700,color:C.red}}>SLA-Überschreitung</span><span style={{fontSize:12,color:C.n700,marginLeft:8}}>Bitte sofort bearbeiten: {slaBreached.map(t=>t.id).join(", ")}</span></div>
+        </div>
+      )}
+
+      <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
+        {["Alle","Offen","In Bearbeitung","Eskaliert","Gelöst"].map(s=>(
+          <Chip key={s} label={s} active={fStatus===s} onClick={()=>setFStatus(s)} icon={s!=="Alle"?STAT_ICONS[s]:undefined}/>
+        ))}
+        <button onClick={()=>{setShowClosed(v=>!v);setFStatus("Alle");}} style={{marginLeft:"auto",padding:"4px 12px",borderRadius:20,border:"1.5px solid "+(showClosed?C.b500:C.border),background:showClosed?C.b50:C.white,color:showClosed?C.b600:C.n500,fontSize:11,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:4}}>
+          <Ic n={showClosed?"eye-off":"eye"} s={11}/>{showClosed?"Abgeschlossene ausblenden":"Abgeschlossene anzeigen"}
+        </button>
+      </div>
+
+      {filtered.length===0?(
+        <Card>
+          <div style={{padding:"60px",textAlign:"center"}}>
+            <div style={{width:52,height:52,borderRadius:14,background:C.n100,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px"}}>
+              <Ic n="inbox" s={26} style={{color:C.n300}}/>
+            </div>
+            <div style={{fontSize:14,fontWeight:700,color:C.n600}}>{myTickets.length===0?"Noch keine Tickets erstellt":"Keine Tickets in dieser Ansicht"}</div>
+            <div style={{fontSize:12,color:C.n400,marginTop:4}}>{myTickets.length===0?"Klicken Sie auf «Neues Ticket» um zu beginnen.":"Filter ändern oder abgeschlossene Tickets einblenden."}</div>
+          </div>
+        </Card>
+      ):(
+        <TicketTable tickets={filtered} users={users} onSelect={setSelected}/>
+      )}
+
+      {showModal&&<TicketModal onClose={()=>setShowModal(false)} onSave={handleSave} users={users} editTicket={null} currentUser={currentUser} isDispatcher={currentUser.role!=="Kunde"}/>}
+      {selected&&<TicketDetail ticket={selected} onClose={()=>setSelected(null)} onUpdate={handleUpdate} users={users} canAssign={currentUser.role!=="Kunde"} canChangeStatus={currentUser.role!=="Kunde"} currentUser={currentUser} setTickets={setTickets}/>}
+    </div>
+  );
+}
+
+function NotificationBell({tickets,currentUser}){
+  const [open,setOpen]=useState(false);
+  const notifs=[];
+  const slaBreached=tickets.filter(t=>t.status!=="Gelöst"&&t.status!==undefined&&t.status!=="Geschlossen"&&ELAPSED(t.createdAt)>getSLA(t.level,t.slaId));
+  slaBreached.slice(0,5).forEach(t=>notifs.push({icon:"alarm",col:C.red,text:"SLA-Überschreitung: "+t.id,sub:t.title}));
+  const unassigned=tickets.filter(t=>!t.assigneeId&&t.status!=="Gelöst"&&t.status!=="Geschlossen");
+  if(currentUser.role==="Admin"&&unassigned.length>0)notifs.push({icon:"user-x",col:C.amber,text:unassigned.length+" Ticket(s) nicht zugewiesen",sub:"Bitte zuweisen"});
+  const myNew=tickets.filter(t=>t.assigneeId===currentUser.id&&t.status==="Neu");
+  if(myNew.length>0)notifs.push({icon:"sparkles",col:C.violetMid,text:myNew.length+" neue Tickets für Sie",sub:"Noch nicht bearbeitet"});
+  return(
+    <div style={{position:"relative"}}>
+      <button onClick={()=>setOpen(v=>!v)} style={{position:"relative",width:36,height:36,borderRadius:9,border:"1px solid "+C.border,background:C.white,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:C.n600}}>
+        <Ic n="bell" s={16}/>
+        {notifs.length>0&&<span style={{position:"absolute",top:-3,right:-3,background:C.red,color:"#fff",fontSize:9,fontWeight:700,borderRadius:10,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{notifs.length}</span>}
+      </button>
+      {open&&(
+        <>
+        <div onClick={()=>setOpen(false)} style={{position:"fixed",inset:0,zIndex:90}}/>
+        <div style={{position:"absolute",top:42,right:0,width:300,background:C.white,border:"1px solid "+C.border,borderRadius:12,boxShadow:"0 12px 32px rgba(13,26,50,.15)",zIndex:100,overflow:"hidden"}}>
+          <div style={{padding:"11px 14px",borderBottom:"1px solid "+C.border,fontSize:12,fontWeight:700,color:C.n800,display:"flex",alignItems:"center",gap:6}}><Ic n="bell" s={13}/>Benachrichtigungen</div>
+          <div style={{maxHeight:280,overflowY:"auto"}}>
+            {notifs.length===0?<div style={{padding:24,textAlign:"center",color:C.n400,fontSize:12}}>Keine neuen Benachrichtigungen</div>
+            :notifs.map((n,i)=>(
+              <div key={i} style={{padding:"10px 14px",borderTop:i>0?"1px solid "+C.n100:undefined,display:"flex",gap:10,alignItems:"flex-start"}}>
+                <div style={{width:28,height:28,borderRadius:8,background:n.col+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={n.icon} s={13} style={{color:n.col}}/></div>
+                <div><div style={{fontSize:12,fontWeight:600,color:C.n900}}>{n.text}</div><div style={{fontSize:10,color:C.n500,marginTop:1}}>{n.sub}</div></div>
+              </div>
+            ))}
+          </div>
+        </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Topbar({tickets,currentUser,darkMode,setDarkMode}){
+  return(
+    <div style={{display:"flex",justifyContent:"flex-end",alignItems:"center",gap:10,padding:"12px 24px",borderBottom:"1px solid "+C.border,background:C.white}}>
+      <button onClick={()=>setDarkMode(v=>!v)} style={{width:36,height:36,borderRadius:9,border:"1px solid "+C.border,background:C.white,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:C.n600}}>
+        <Ic n={darkMode?"sun":"moon"} s={16}/>
+      </button>
+      <NotificationBell tickets={tickets} currentUser={currentUser}/>
+    </div>
+  );
+}
+
+const ASSET_TYPES=["Computer","Server","Netzwerkgerät","Drucker","Software"];
+const ASSET_ICONS={"Computer":"device-laptop","Server":"server","Netzwerkgerät":"router","Drucker":"printer","Software":"apps"};
+const ASSETS_SEED=[
+  {id:"AST-001",type:"Computer",icon:"device-laptop",name:"Lenovo ThinkPad T14",serial:"PF3X9821",location:"Büro 2.14",owner:"Mia Schneider",status:"Aktiv"},
+  {id:"AST-002",type:"Server",icon:"server",name:"DC-SRV-01 (Domain Controller)",serial:"SN-DC0192",location:"Serverraum A",owner:"IT-Abteilung",status:"Aktiv"},
+  {id:"AST-003",type:"Netzwerkgerät",icon:"router",name:"Cisco Switch C9300-24P",serial:"FCW2231A0BZ",location:"Serverraum A",owner:"IT-Abteilung",status:"Aktiv"},
+  {id:"AST-004",type:"Drucker",icon:"printer",name:"HP LaserJet Pro M428",serial:"CN8839K2",location:"2. Stock",owner:"Gemeinsam",status:"Wartung"},
+  {id:"AST-005",type:"Computer",icon:"device-laptop",name:"Dell Latitude 5420",serial:"DL5420-771",location:"Büro 1.08",owner:"Noah Fischer",status:"Aktiv"},
+  {id:"AST-006",type:"Software",icon:"apps",name:"Microsoft 365 Business",serial:"Lizenz: 50 Plätze",location:"Cloud",owner:"IT-Abteilung",status:"Aktiv"},
+  {id:"AST-007",type:"Server",icon:"server",name:"FILE-SRV-02",serial:"SN-FS0287",location:"Serverraum A",owner:"IT-Abteilung",status:"Defekt"},
+];
+
+function AssetsPage({assets,setAssets,isAdmin}){
+  const [filterType,setFilterType]=useState("Alle");
+  const [showModal,setShowModal]=useState(false);
+  const [editAst,setEditAst]=useState(null);
+  const initF={type:ASSET_TYPES[0],name:"",serial:"",location:"",owner:"",status:"Aktiv"};
+  const [form,setForm]=useState(initF);
+  const types=["Alle",...new Set(assets.map(a=>a.type))];
+  const filtered=filterType==="Alle"?assets:assets.filter(a=>a.type===filterType);
+  const statusC={Aktiv:{c:C.emerald,bg:C.emeraldBg},Wartung:{c:C.amber,bg:C.amberBg},Defekt:{c:C.red,bg:C.redBg}};
+  const lbl={fontSize:11,fontWeight:700,color:C.n600,marginBottom:5,display:"flex",alignItems:"center",gap:5};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:9,border:"1.5px solid "+C.border,fontSize:13,color:C.n900,background:C.white,outline:"none",boxSizing:"border-box",fontFamily:"inherit"};
+  const openNew=()=>{setEditAst(null);setForm(initF);setShowModal(true);};
+  const openEdit=(a)=>{setEditAst(a);setForm({type:a.type,name:a.name,serial:a.serial,location:a.location,owner:a.owner,status:a.status});setShowModal(true);};
+  const save=()=>{
+    if(!form.name.trim())return;
+    if(editAst){
+      setAssets(as=>as.map(a=>a.id===editAst.id?{...a,...form,icon:ASSET_ICONS[form.type]}:a));
+    }else{
+      const n=assets.length+1;
+      const newId="AST-"+String(n).padStart(3,"0");
+      setAssets(as=>[...as,{id:newId,...form,icon:ASSET_ICONS[form.type]}]);
+    }
+    setShowModal(false);
+  };
+  const remove=(id)=>{setAssets(as=>as.filter(a=>a.id!==id));};
+  return(
+    <div style={{flex:1,overflowY:"auto",padding:"26px 30px",background:C.bg}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+        <div>
+          <div style={{fontSize:20,fontWeight:800,color:C.n900,display:"flex",alignItems:"center",gap:9}}><Ic n="devices" s={20} style={{color:C.b500}}/>Asset-Management</div>
+          <div style={{fontSize:13,color:C.n500,marginTop:3}}>Computer, Server, Netzwerkgeräte, Drucker und Lizenzen{!isAdmin?" — nur Ansicht":""}</div>
+        </div>
+        {isAdmin&&<button onClick={openNew} style={{display:"flex",alignItems:"center",gap:6,padding:"9px 16px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}><Ic n="plus" s={14}/>Gerät hinzufügen</button>}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:18}}>
+        {[{l:"Gesamt",v:assets.length,c:C.b500,ic:"devices"},{l:"Aktiv",v:assets.filter(a=>a.status==="Aktiv").length,c:C.emeraldMid,ic:"circle-check"},{l:"In Wartung",v:assets.filter(a=>a.status==="Wartung").length,c:C.amberMid,ic:"clock"},{l:"Defekt",v:assets.filter(a=>a.status==="Defekt").length,c:C.redMid,ic:"alert-triangle"}].map(s=>(
+          <div key={s.l} style={{background:C.white,border:"1px solid "+C.border,borderRadius:13,padding:"14px 16px",display:"flex",gap:11,boxShadow:"0 1px 3px rgba(13,26,50,.05)"}}>
+            <div style={{width:36,height:36,borderRadius:9,background:s.c+"18",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={s.ic} s={16} style={{color:s.c}}/></div>
+            <div><div style={{fontSize:20,fontWeight:800,color:C.n900,lineHeight:1}}>{s.v}</div><div style={{fontSize:10,color:C.n500,marginTop:2}}>{s.l}</div></div>
+          </div>
+        ))}
+      </div>
+      <div style={{display:"flex",gap:5,marginBottom:14,flexWrap:"wrap"}}>
+        {types.map(t=><button key={t} onClick={()=>setFilterType(t)} style={{padding:"4px 12px",borderRadius:20,border:"1.5px solid "+(filterType===t?C.b500:C.border),background:filterType===t?C.b500:C.white,color:filterType===t?"#fff":C.n500,fontSize:11,fontWeight:700,cursor:"pointer"}}>{t}</button>)}
+      </div>
+      <Card>
+        <table style={{width:"100%",borderCollapse:"collapse"}}>
+          <thead><tr style={{background:C.b900}}>{["ID","Asset","Typ","Seriennummer","Standort","Verantwortlich","Status",""].map(h=><th key={h} style={{padding:"10px 14px",textAlign:"left",fontSize:9.5,fontWeight:700,color:C.b200}}>{h.toUpperCase()}</th>)}</tr></thead>
+          <tbody>{filtered.map((a,i)=>{
+            const sc=statusC[a.status]||statusC.Aktiv;
+            return(<tr key={a.id} style={{borderTop:i>0?"1px solid "+C.n100:undefined}}>
+              <td style={{padding:"10px 14px",fontSize:10,fontWeight:700,color:C.b500,fontFamily:"monospace"}}>{a.id}</td>
+              <td style={{padding:"10px 14px"}}><div style={{display:"flex",alignItems:"center",gap:9}}><div style={{width:30,height:30,borderRadius:8,background:C.b50,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n={a.icon} s={14} style={{color:C.b500}}/></div><span style={{fontSize:12,fontWeight:600,color:C.n900}}>{a.name}</span></div></td>
+              <td style={{padding:"10px 14px",fontSize:12,color:C.n600}}>{a.type}</td>
+              <td style={{padding:"10px 14px",fontSize:11,color:C.n500,fontFamily:"monospace"}}>{a.serial}</td>
+              <td style={{padding:"10px 14px",fontSize:12,color:C.n600}}>{a.location}</td>
+              <td style={{padding:"10px 14px",fontSize:12,color:C.n600}}>{a.owner}</td>
+              <td style={{padding:"10px 14px"}}><Badge label={a.status} c={sc.c} bg={sc.bg} small/></td>
+              <td style={{padding:"10px 14px"}}>
+                {isAdmin&&<div style={{display:"flex",gap:5}}>
+                  <button onClick={()=>openEdit(a)} style={{background:C.n50,border:"1px solid "+C.border,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.n600,display:"flex"}}><Ic n="edit" s={12}/></button>
+                  <button onClick={()=>remove(a.id)} style={{background:C.redBg,border:"1px solid "+C.redBd,borderRadius:7,padding:"5px 9px",cursor:"pointer",color:C.red,display:"flex"}}><Ic n="x" s={12}/></button>
+                </div>}
+              </td>
+            </tr>);
+          })}</tbody>
+        </table>
+      </Card>
+      {showModal&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(10,22,40,.55)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center"}} onClick={()=>setShowModal(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.white,borderRadius:18,padding:"26px",width:"min(460px,96vw)",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
+              <div style={{fontSize:16,fontWeight:800,color:C.n900}}>{editAst?"Gerät bearbeiten":"Neues Gerät"}</div>
+              <button onClick={()=>setShowModal(false)} style={{background:C.n100,border:"none",borderRadius:"50%",width:30,height:30,cursor:"pointer",color:C.n600,display:"flex",alignItems:"center",justifyContent:"center"}}><Ic n="x" s={15}/></button>
+            </div>
+            <div style={{display:"grid",gap:12}}>
+              <div><label style={lbl}><Ic n="text-size" s={11}/>NAME *</label><input style={inp} value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="z.B. Lenovo ThinkPad T14"/></div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}}>
+                <div><label style={lbl}><Ic n="category" s={11}/>TYP</label><select style={inp} value={form.type} onChange={e=>setForm(f=>({...f,type:e.target.value}))}>{ASSET_TYPES.map(t=><option key={t}>{t}</option>)}</select></div>
+                <div><label style={lbl}><Ic n="toggle-right" s={11}/>STATUS</label><select style={inp} value={form.status} onChange={e=>setForm(f=>({...f,status:e.target.value}))}><option>Aktiv</option><option>Wartung</option><option>Defekt</option></select></div>
+              </div>
+              <div><label style={lbl}><Ic n="key" s={11}/>SERIENNUMMER</label><input style={inp} value={form.serial} onChange={e=>setForm(f=>({...f,serial:e.target.value}))} placeholder="z.B. PF3X9821"/></div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}}>
+                <div><label style={lbl}><Ic n="map-pin" s={11}/>STANDORT</label><input style={inp} value={form.location} onChange={e=>setForm(f=>({...f,location:e.target.value}))} placeholder="z.B. Büro 2.14"/></div>
+                <div><label style={lbl}><Ic n="user" s={11}/>VERANTWORTLICH</label><input style={inp} value={form.owner} onChange={e=>setForm(f=>({...f,owner:e.target.value}))} placeholder="z.B. IT-Abteilung"/></div>
+              </div>
+              <div style={{display:"flex",gap:10}}>
+                <button onClick={()=>setShowModal(false)} style={{flex:1,padding:"10px",borderRadius:9,border:"1.5px solid "+C.border,background:C.white,color:C.n700,fontSize:13,fontWeight:600,cursor:"pointer"}}>Abbrechen</button>
+                <button onClick={save} style={{flex:2,padding:"10px",borderRadius:9,border:"none",background:C.b500,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Speichern</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App(){
+  const [user,setUser]=useState(null);
+  const [page,setPage]=useState("dashboard");
+  const [tickets,setTickets]=useState([]);
+  const [users,setUsers]=useState(USERS_SEED);
+  const [darkMode,setDarkMode]=useState(false);
+  const [articles,setArticles]=useState(KB_SEED);
+  const [assets,setAssets]=useState(ASSETS_SEED);
+  const [notes,setNotes]=useState([]);
+  const currentUser=users.find(u=>u.id===(user&&user.id))||user;
+  if(!user)return <LoginPage onLogin={u=>{setUser(u);setPage(u.role==="Kunde"?"mytickets":"dashboard");}}/>;
+  return(
+    <div style={{display:"flex",minHeight:"100vh",background:darkMode?"#0F1620":C.bg,fontFamily:"'Inter','Helvetica Neue',Arial,sans-serif",color:darkMode?"#E5E9F0":C.n900,fontSize:14,filter:darkMode?"invert(1) hue-rotate(180deg)":"none"}}>
+      <style>{`@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.85;transform:scale(1.08)}}`}</style>
+      <Sidebar page={page} setPage={setPage} user={currentUser} onLogout={()=>{setUser(null);setPage("dashboard");}}/>
+      <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",minWidth:0}}>
+        <Topbar tickets={tickets} currentUser={currentUser} darkMode={darkMode} setDarkMode={setDarkMode}/>
+        {page==="dashboard" &&<DashboardPage tickets={tickets} users={users} currentUser={currentUser} setPage={setPage}/>}
+        {page==="tickets"   &&<TicketsPage tickets={tickets} setTickets={setTickets} users={users} currentUser={currentUser}/>}
+        {page==="mytickets" &&<MyTicketsPage tickets={tickets} setTickets={setTickets} users={users} currentUser={currentUser}/>}
+        {page==="assigned"  &&<AssignedPage tickets={tickets} setTickets={setTickets} users={users} currentUser={currentUser}/>}
+        {page==="reports"   &&<ReportsPage tickets={tickets} users={users} currentUser={currentUser} notes={notes} setNotes={setNotes}/>}
+        {page==="assets"    &&currentUser.role==="Admin"&&<AssetsPage assets={assets} setAssets={setAssets} isAdmin={true}/>}
+        {page==="kb"        &&<KnowledgeBasePage articles={articles} setArticles={setArticles} currentUser={currentUser}/>}
+        {page==="sla"       &&<SLAPage currentUser={currentUser} users={users} setUsers={setUsers}/>}
+        {page==="users"     &&currentUser.role==="Admin"&&<UsersPage users={users} setUsers={setUsers} tickets={tickets}/>}
+        {page==="settings"  &&<SettingsPage currentUser={currentUser} users={users} tickets={tickets}/>}
+      </main>
+    </div>
+  );
+}
+
+</script>
+<script>
+(function(){
+  var srcEl = document.getElementById('app-source');
+  var code = srcEl.textContent;
+  var out = Babel.transform(code, {presets:[["react",{runtime:"classic"}]]});
+  var fn = new Function('React','ReactDOM', 'var useState=React.useState, useEffect=React.useEffect;\n' + out.code + '\nwindow.__LeximonaApp = App;');
+  fn(React, ReactDOM);
+  var root = ReactDOM.createRoot(document.getElementById('root'));
+  root.render(React.createElement(window.__LeximonaApp));
+})();
+</script>
+</body>
+</html>
